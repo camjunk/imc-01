@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { h, onMounted, reactive, ref } from 'vue'
+import { h, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   NButton,
   NCard,
@@ -9,6 +10,7 @@ import {
   NFormItem,
   NInput,
   NModal,
+  NPagination,
   NSelect,
   NSpace,
   NSpin,
@@ -37,13 +39,54 @@ interface Result<T> {
 
 type DeviceStatus = 'ACTIVE' | 'MAINTENANCE' | 'OFFLINE'
 
+const route = useRoute()
+const router = useRouter()
 const message = useMessage()
 const devices = ref<Device[]>([])
 const loading = ref(true)
 const submitting = ref(false)
 const errorMessage = ref('')
 const modalVisible = ref(false)
+const page = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+const searchName = ref('')
+const searchStatus = ref<string | null>(null)
 const formRef = ref<InstanceType<typeof NForm>>()
+
+function readQueryValue(value: unknown): string {
+  return Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '')
+}
+
+function applyRouteQuery() {
+  const routePage = Number(readQueryValue(route.query.page))
+  const routePageSize = Number(readQueryValue(route.query.pageSize))
+  const routeStatus = readQueryValue(route.query.status)
+
+  page.value = Number.isInteger(routePage) && routePage >= 1 ? routePage : 1
+  pageSize.value = Number.isInteger(routePageSize)
+    && routePageSize >= 1
+    && routePageSize <= 100
+    ? routePageSize
+    : 10
+  searchName.value = readQueryValue(route.query.name)
+  searchStatus.value = ['ACTIVE', 'MAINTENANCE', 'OFFLINE'].includes(routeStatus)
+    ? routeStatus
+    : null
+}
+
+async function syncUrl() {
+  const query: Record<string, string> = {}
+  query.page = String(page.value)
+  query.pageSize = String(pageSize.value)
+  if (searchName.value.trim()) query.name = searchName.value.trim()
+  if (searchStatus.value) query.status = searchStatus.value
+
+  await router.replace({
+    path: route.path,
+    query,
+  })
+}
 
 const form = reactive({
   name: '',
@@ -56,6 +99,8 @@ const statusOptions = [
   { label: 'MAINTENANCE', value: 'MAINTENANCE' },
   { label: 'OFFLINE', value: 'OFFLINE' },
 ]
+
+const searchStatusOptions = statusOptions
 
 const rules: FormRules = {
   name: {
@@ -104,16 +149,28 @@ async function loadDevices() {
   errorMessage.value = ''
 
   try {
-    const response = await fetch('http://localhost:3000/api/v1/devices')
+    const params = new URLSearchParams({
+      page: String(page.value),
+      pageSize: String(pageSize.value),
+    })
+    if (searchName.value.trim()) {
+      params.set('name', searchName.value.trim())
+    }
+    if (searchStatus.value) {
+      params.set('status', searchStatus.value)
+    }
+
+    const response = await fetch(`http://localhost:3000/api/v1/devices?${params}`)
     if (!response.ok) {
       throw new Error(`请求失败：${response.status}`)
     }
 
-    const result = await response.json() as Result<Device[]>
+    const result = await response.json() as Result<{ list: Device[]; total: number }>
     if (result.code !== 0) {
       throw new Error(result.message)
     }
-    devices.value = result.data
+    devices.value = result.data.list
+    total.value = result.data.total
   } catch (error) {
     errorMessage.value = error instanceof Error
       ? error.message
@@ -121,6 +178,30 @@ async function loadDevices() {
   } finally {
     loading.value = false
   }
+}
+
+function queryDevices() {
+  page.value = 1
+  void syncUrl()
+}
+
+function resetSearch() {
+  searchName.value = ''
+  searchStatus.value = null
+  page.value = 1
+  pageSize.value = 10
+  void router.replace({ path: route.path, query: {} })
+}
+
+function handlePageChange(nextPage: number) {
+  page.value = nextPage
+  void syncUrl()
+}
+
+function handlePageSizeChange(nextPageSize: number) {
+  pageSize.value = nextPageSize
+  page.value = 1
+  void syncUrl()
 }
 
 function openModal() {
@@ -171,7 +252,18 @@ async function submitCreate() {
   }
 }
 
-onMounted(loadDevices)
+watch(
+  () => route.query,
+  () => {
+    applyRouteQuery()
+    void loadDevices()
+  },
+)
+
+onMounted(() => {
+  applyRouteQuery()
+  void loadDevices()
+})
 </script>
 
 <template>
@@ -181,7 +273,24 @@ onMounted(loadDevices)
     </template>
 
     <n-space vertical>
-      <n-text depth="3">设备列表只读与新增视图。</n-text>
+      <n-space align="center">
+        <n-input
+          v-model:value="searchName"
+          placeholder="搜索设备名称"
+          clearable
+          style="width: 240px"
+        />
+        <n-select
+          v-model:value="searchStatus"
+          :options="searchStatusOptions"
+          clearable
+          placeholder="筛选状态"
+          style="width: 180px"
+        />
+        <n-button type="primary" @click="queryDevices">查询</n-button>
+        <n-button @click="resetSearch">重置</n-button>
+      </n-space>
+
       <n-spin :show="loading">
         <n-text v-if="errorMessage" type="error">{{ errorMessage }}</n-text>
         <n-data-table
@@ -192,6 +301,15 @@ onMounted(loadDevices)
         />
         <n-empty v-else description="暂无设备数据" />
       </n-spin>
+      <n-pagination
+        :page="page"
+        :page-size="pageSize"
+        :item-count="total"
+        :page-sizes="[10, 20, 50]"
+        show-size-picker
+        @update:page="handlePageChange"
+        @update:page-size="handlePageSizeChange"
+      />
     </n-space>
 
     <n-modal

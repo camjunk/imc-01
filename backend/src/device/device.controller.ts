@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpException, HttpStatus, Post, Query } from '@nestjs/common';
 import { successResult, type Result } from '../common/result.js';
 import { DeviceService } from './device.service.js';
 import type { Device } from '@prisma/client';
@@ -6,15 +6,18 @@ import {
   DEVICE_STATUSES,
   type CreateDeviceDto,
 } from './create-device.dto.js';
+import { QueryDeviceDto } from './query-device.dto.js';
 
 @Controller('devices')
 export class DeviceController {
   constructor(private readonly deviceService: DeviceService) {}
 
   @Get()
-  async findAll(): Promise<Result<Device[]>> {
-    const devices = await this.deviceService.findAll();
-    return successResult(devices);
+  async findAll(
+    @Query() query: QueryDeviceDto,
+  ): Promise<Result<{ list: Device[]; total: number }>> {
+    const page = await this.deviceService.findPage(query);
+    return successResult(page);
   }
 
   @Post()

@@ -68,4 +68,38 @@ describe('DeviceService', () => {
       },
     });
   });
+
+  it('returns a paged Device result with filters', async () => {
+    const devices = [
+      {
+        id: '550e8400-e29b-41d4-a716-446655440002',
+        name: '核心交换机',
+        model: 'S5700',
+        status: 'ACTIVE',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ];
+    const where = {
+      name: { contains: '交换' },
+      status: 'ACTIVE',
+    };
+    const prisma = {
+      $transaction: vi.fn().mockResolvedValue([devices, 1]),
+      device: {
+        findMany: vi.fn(),
+        count: vi.fn(),
+      },
+    };
+    prisma.device.findMany.mockReturnValue(devices);
+    prisma.device.count.mockReturnValue(1);
+    const service = new DeviceService(prisma as never);
+
+    await expect(service.findPage({
+      page: 2,
+      pageSize: 10,
+      name: '交换',
+      status: 'ACTIVE',
+    })).resolves.toEqual({ list: devices, total: 1 });
+  });
 });

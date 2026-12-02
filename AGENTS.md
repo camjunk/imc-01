@@ -29,3 +29,8 @@
 
 ## 数据库约定
 - 使用 Prisma 管理表结构，业务修改必须通过修改 `backend/prisma/schema.prisma` 并执行 `npx prisma db push` 完成。
+
+## 接口约定
+- 列表分页参数统一使用 `page` (默认1) 和 `pageSize` (默认10)。
+- 分页响应格式统一为 `Result<{ list: T[], total: number }>`。
+- 前端表格需配合 Naive UI 的 NPagination 组件。

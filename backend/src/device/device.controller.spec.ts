@@ -15,14 +15,17 @@ describe('DeviceController', () => {
       },
     ];
     const service = {
-      findAll: vi.fn().mockResolvedValue(devices),
+      findPage: vi.fn().mockResolvedValue({ list: devices, total: devices.length }),
     };
     const controller = new DeviceController(service as never);
 
-    await expect(controller.findAll()).resolves.toMatchObject({
+    await expect(controller.findAll({
+      page: 1,
+      pageSize: 10,
+    })).resolves.toMatchObject({
       code: 0,
       message: 'success',
-      data: devices,
+      data: { list: devices, total: 1 },
     });
   });
 
