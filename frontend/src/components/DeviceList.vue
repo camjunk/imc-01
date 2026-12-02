@@ -20,6 +20,8 @@ import {
   type DataTableColumns,
   type FormRules,
 } from 'naive-ui'
+import { apiClient } from '../api/client'
+import type { Result } from '../api/types'
 
 interface Device {
   id: string
@@ -28,13 +30,6 @@ interface Device {
   status: string
   createdAt: string
   updatedAt: string
-}
-
-interface Result<T> {
-  code: number
-  message: string
-  data: T
-  traceId: string
 }
 
 type DeviceStatus = 'ACTIVE' | 'MAINTENANCE' | 'OFFLINE'
@@ -160,12 +155,11 @@ async function loadDevices() {
       params.set('status', searchStatus.value)
     }
 
-    const response = await fetch(`http://localhost:3000/api/v1/devices?${params}`)
-    if (!response.ok) {
-      throw new Error(`请求失败：${response.status}`)
-    }
-
-    const result = await response.json() as Result<{ list: Device[]; total: number }>
+    const response = await apiClient.get<Result<{ list: Device[]; total: number }>>(
+      '/devices',
+      { params },
+    )
+    const result = response.data
     if (result.code !== 0) {
       throw new Error(result.message)
     }
@@ -224,20 +218,14 @@ async function submitCreate() {
 
   submitting.value = true
   try {
-    const response = await fetch('http://localhost:3000/api/v1/devices', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: form.name.trim(),
-        model: form.model.trim(),
-        status: form.status,
-      }),
+    const response = await apiClient.post<Result<Device>>('/devices', {
+      name: form.name.trim(),
+      model: form.model.trim(),
+      status: form.status,
     })
-    const result = await response.json() as Result<Device>
+    const result = response.data
 
-    if (!response.ok || result.code !== 0) {
+    if (result.code !== 0) {
       throw new Error(result.message || `请求失败：${response.status}`)
     }
 

@@ -7,6 +7,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum UserRole {
+  ADMIN
+}
+
+model User {
+  id       String   @id @default(uuid())
+  username String   @unique
+  password String
+  role     UserRole @default(ADMIN)
+
+  @@map("user")
+}
+
 model Device {
   id        String   @id @default(uuid())
   name      String

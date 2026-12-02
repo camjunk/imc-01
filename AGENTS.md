@@ -30,6 +30,16 @@
 ## 数据库约定
 - 使用 Prisma 管理表结构，业务修改必须通过修改 `backend/prisma/schema.prisma` 并执行 `npx prisma db push` 完成。
 
+## 后端环境变量约定
+- 环境文件：后端运行配置位于 `backend/.env`，该文件已由 `.gitignore` 排除，不得提交到 Git；提交前请同步更新 `backend/.env.example`。
+- `PORT`：NestJS 后端监听端口。默认值为 `3000`。
+- `FRONTEND_ORIGIN`：前端允许的 CORS 来源。本地默认值为 `http://localhost:5173`。
+- `DATABASE_URL`：Prisma MySQL 连接串。本地 Docker Compose 开发环境使用 `mysql://<username>:<password>@localhost:3307/imc`，其中用户、密码以本地 `backend/.env` 为准，不得提交真实密码。
+- `JWT_SECRET`：JWT 签名和校验密钥；必须在所有环境中设置为足够长的随机值。不得提交、记录或在日志中输出真实值；可用 `openssl rand -hex 32` 生成。
+- `JWT_EXPIRES_IN`：JWT 有效期，单位为秒；本地默认值为 `86400`（24 小时）。
+- 新增环境变量时，必须同时在 `backend/.env.example` 中补充变量名、用途和安全占位值，并在此处说明默认值或约定。
+- 密钥和数据库凭据不得写入源码、提交信息、测试夹具或提交到仓库；测试可使用仅限测试进程使用的固定占位密钥。
+
 ## 接口约定
 - 列表分页参数统一使用 `page` (默认1) 和 `pageSize` (默认10)。
 - 分页响应格式统一为 `Result<{ list: T[], total: number }>`。
