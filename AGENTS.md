@@ -46,3 +46,8 @@
 - 列表分页参数统一使用 `page` (默认1) 和 `pageSize` (默认10)。
 - 分页响应格式统一为 `Result<{ list: T[], total: number }>`。
 - 前端表格需配合 Naive UI 的 NPagination 组件。
+
+
+## 真机联调约定
+- 前端 Axios baseURL 必须使用环境变量或动态读取 `window.location.hostname`，绝对禁止硬编码 `localhost:3000`，否则真机扫码会无法请求后端。
+- 移动端扫码页路由为 `/scan/:id`，前端需配置 `meta: { public: true }` 放行，后端详情接口需加 `@Public()`。
