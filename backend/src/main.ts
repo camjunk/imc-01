@@ -24,8 +24,13 @@ async function bootstrap() {
         ),
     }),
   );
+  const allowedOrigins = [
+    process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173',
+    process.env.FRONTEND_URL,
+  ].filter((origin): origin is string => Boolean(origin));
+
   app.enableCors({
-    origin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173',
+    origin: allowedOrigins,
   });
   await app.listen(process.env.PORT ?? 3000);
 }

@@ -1,7 +1,83 @@
 import { describe, expect, it, vi } from 'vitest';
+import { HttpException, HttpStatus } from '@nestjs/common';
+import QRCode from 'qrcode';
 import { DeviceService } from './device.service.js';
 
 describe('DeviceService', () => {
+  it('returns a device by id', async () => {
+    const device = {
+      id: 'device-1',
+      name: '服务器',
+      model: 'R740',
+      status: 'ACTIVE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const prisma = {
+      device: {
+        findUnique: vi.fn().mockResolvedValue(device),
+      },
+    };
+    const service = new DeviceService(prisma as never);
+
+    await expect(service.findById('device-1')).resolves.toEqual(device);
+    expect(prisma.device.findUnique).toHaveBeenCalledWith({
+      where: { id: 'device-1' },
+    });
+  });
+
+  it('returns 404 when a device does not exist', async () => {
+    const prisma = {
+      device: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+    };
+    const service = new DeviceService(prisma as never);
+
+    await expect(service.findById('missing')).rejects.toMatchObject<
+      HttpException
+    >({
+      status: HttpStatus.NOT_FOUND,
+      response: expect.objectContaining({
+        code: 40401,
+        message: '设备不存在',
+      }),
+    });
+  });
+
+  it('generates a PNG Data URI for the scan URL', async () => {
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = 'http://localhost:5173/';
+    const toDataUrl = vi
+      .spyOn(QRCode, 'toDataURL')
+      .mockResolvedValue('data:image/png;base64,abc');
+    const prisma = {
+      device: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'device-1' }),
+      },
+    };
+    const service = new DeviceService(prisma as never);
+
+    try {
+      await expect(service.generateQrCode('device-1')).resolves.toBe(
+        'data:image/png;base64,abc',
+      );
+      expect(toDataUrl).toHaveBeenCalledWith(
+        'http://localhost:5173/scan/device-1',
+        expect.objectContaining({
+          type: 'image/png',
+        }),
+      );
+    } finally {
+      toDataUrl.mockRestore();
+      if (previousFrontendUrl === undefined) {
+        delete process.env.FRONTEND_URL;
+      } else {
+        process.env.FRONTEND_URL = previousFrontendUrl;
+      }
+    }
+  });
+
   it('returns all devices from Prisma', async () => {
     const devices = [
       {

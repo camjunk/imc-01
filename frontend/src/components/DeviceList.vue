@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import axios from 'axios'
 import { h, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -42,6 +43,10 @@ const loading = ref(true)
 const submitting = ref(false)
 const errorMessage = ref('')
 const modalVisible = ref(false)
+const qrModalVisible = ref(false)
+const qrLoading = ref(false)
+const qrImage = ref('')
+const qrDevice = ref<Device | null>(null)
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
@@ -137,6 +142,21 @@ const columns: DataTableColumns<Device> = [
       return new Date(row.createdAt).toLocaleString()
     },
   },
+  {
+    title: '操作',
+    key: 'actions',
+    width: 100,
+    render(row) {
+      return h(
+        NButton,
+        {
+          size: 'small',
+          onClick: () => void openQrModal(row),
+        },
+        { default: () => '二维码' },
+      )
+    },
+  },
 ]
 
 async function loadDevices() {
@@ -200,6 +220,49 @@ function handlePageSizeChange(nextPageSize: number) {
 
 function openModal() {
   modalVisible.value = true
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const result = error.response?.data as Result<null> | undefined
+    return result?.message ?? fallback
+  }
+  return error instanceof Error ? error.message : fallback
+}
+
+async function openQrModal(device: Device) {
+  qrDevice.value = device
+  qrImage.value = ''
+  qrModalVisible.value = true
+  qrLoading.value = true
+
+  try {
+    const response = await apiClient.get<Result<string>>(
+      `/devices/${device.id}/qrcode`,
+    )
+    qrImage.value = response.data.data
+  } catch (error) {
+    message.error(getErrorMessage(error, '二维码加载失败'))
+  } finally {
+    qrLoading.value = false
+  }
+}
+
+function closeQrModal() {
+  qrModalVisible.value = false
+  qrDevice.value = null
+  qrImage.value = ''
+}
+
+function downloadQrCode() {
+  if (!qrImage.value || !qrDevice.value) return
+
+  const link = document.createElement('a')
+  link.href = qrImage.value
+  link.download = `${qrDevice.value.name}-${qrDevice.value.id}.png`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
 }
 
 function resetForm() {
@@ -333,6 +396,39 @@ onMounted(() => {
             @click="submitCreate"
           >
             提交
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+    <n-modal
+      v-model:show="qrModalVisible"
+      preset="card"
+      :title="qrDevice ? `${qrDevice.name} 二维码` : '设备二维码'"
+      :mask-closable="!qrLoading"
+      style="max-width: 420px"
+      @after-leave="closeQrModal"
+    >
+      <n-spin :show="qrLoading">
+        <div v-if="qrImage" class="qr-code-panel">
+          <img
+            class="qr-code-image"
+            :src="qrImage"
+            :alt="`${qrDevice?.name ?? '设备'}二维码`"
+          >
+          <n-text depth="3">扫码后可查看设备详情</n-text>
+        </div>
+        <n-empty v-else-if="!qrLoading" description="二维码加载失败" />
+      </n-spin>
+
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="closeQrModal">关闭</n-button>
+          <n-button
+            type="primary"
+            :disabled="!qrImage"
+            @click="downloadQrCode"
+          >
+            下载图片
           </n-button>
         </n-space>
       </template>

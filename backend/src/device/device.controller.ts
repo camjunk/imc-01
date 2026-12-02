@@ -1,5 +1,15 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpException,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { successResult, type Result } from '../common/result.js';
+import { Public } from '../auth/public.decorator.js';
 import { DeviceService } from './device.service.js';
 import type { Device } from '@prisma/client';
 import {
@@ -11,6 +21,17 @@ import { QueryDeviceDto } from './query-device.dto.js';
 @Controller('devices')
 export class DeviceController {
   constructor(private readonly deviceService: DeviceService) {}
+
+  @Public()
+  @Get(':id')
+  async findOne(@Param('id') id: string): Promise<Result<Device>> {
+    return successResult(await this.deviceService.findById(id));
+  }
+
+  @Get(':id/qrcode')
+  async getQrCode(@Param('id') id: string): Promise<Result<string>> {
+    return successResult(await this.deviceService.generateQrCode(id));
+  }
 
   @Get()
   async findAll(

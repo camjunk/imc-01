@@ -12,6 +12,14 @@ process.env.JWT_SECRET = 'e2e-test-secret';
 describe('Authentication (e2e)', () => {
   let app: INestApplication<App>;
   let password: string;
+  const device = {
+    id: 'device-1',
+    name: '核心交换机',
+    model: 'S5700',
+    status: 'ACTIVE',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
 
   beforeAll(async () => {
     password = await bcrypt.hash('123456', 4);
@@ -29,6 +37,11 @@ describe('Authentication (e2e)', () => {
             password,
             role: 'ADMIN',
           }),
+        },
+        device: {
+          findUnique: vi.fn().mockImplementation(({ where }) =>
+            Promise.resolve(where.id === device.id ? device : null),
+          ),
         },
       })
       .compile();
@@ -70,6 +83,52 @@ describe('Authentication (e2e)', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200)
       .expect('Hello World!');
+  });
+
+  it('allows public access to a device detail', async () => {
+    const response = await request(app.getHttpServer())
+      .get(`/api/v1/devices/${device.id}`)
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      code: 0,
+      data: {
+        id: device.id,
+        name: device.name,
+      },
+    });
+  });
+
+  it('returns 404 for an unknown public device detail', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/devices/missing')
+      .expect(404);
+
+    expect(response.body).toMatchObject({
+      code: 40401,
+      message: '设备不存在',
+    });
+  });
+
+  it('protects QR generation and returns a PNG Data URI to authenticated users', async () => {
+    await request(app.getHttpServer())
+      .get(`/api/v1/devices/${device.id}/qrcode`)
+      .expect(401);
+
+    const loginResponse = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: '123456' })
+      .expect(201);
+
+    const response = await request(app.getHttpServer())
+      .get(`/api/v1/devices/${device.id}/qrcode`)
+      .set(
+        'Authorization',
+        `Bearer ${loginResponse.body.data.accessToken as string}`,
+      )
+      .expect(200);
+
+    expect(response.body.data).toMatch(/^data:image\/png;base64,/);
   });
 
   afterAll(async () => {

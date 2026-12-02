@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import type { Device } from '@prisma/client';
+import QRCode from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateDeviceDto } from './create-device.dto.js';
 import type { QueryDeviceDto } from './query-device.dto.js';
@@ -13,6 +14,41 @@ export interface DevicePage {
 @Injectable()
 export class DeviceService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async findById(id: string): Promise<Device> {
+    const device = await this.prisma.device.findUnique({
+      where: { id },
+    });
+
+    if (!device) {
+      throw new HttpException(
+        {
+          code: 40401,
+          message: '设备不存在',
+          data: null,
+          traceId: crypto.randomUUID(),
+        },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    return device;
+  }
+
+  async generateQrCode(id: string): Promise<string> {
+    const device = await this.findById(id);
+    const frontendUrl = (
+      process.env.FRONTEND_URL
+      ?? process.env.FRONTEND_ORIGIN
+      ?? 'http://localhost:5173'
+    ).replace(/\/+$/, '');
+
+    return QRCode.toDataURL(`${frontendUrl}/scan/${device.id}`, {
+      type: 'image/png',
+      width: 300,
+      margin: 2,
+    });
+  }
 
   async findAll(): Promise<Device[]> {
     return this.prisma.device.findMany({

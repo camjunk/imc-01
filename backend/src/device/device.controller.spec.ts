@@ -3,6 +3,41 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 import { DeviceController } from './device.controller.js';
 
 describe('DeviceController', () => {
+  it('returns a device detail in a successful Result wrapper', async () => {
+    const device = {
+      id: 'device-1',
+      name: '交换机',
+      model: 'S5700',
+      status: 'ACTIVE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const service = {
+      findById: vi.fn().mockResolvedValue(device),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(controller.findOne('device-1')).resolves.toMatchObject({
+      code: 0,
+      message: 'success',
+      data: device,
+    });
+  });
+
+  it('returns a QR code Data URI in a successful Result wrapper', async () => {
+    const dataUri = 'data:image/png;base64,abc';
+    const service = {
+      generateQrCode: vi.fn().mockResolvedValue(dataUri),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(controller.getQrCode('device-1')).resolves.toMatchObject({
+      code: 0,
+      message: 'success',
+      data: dataUri,
+    });
+  });
+
   it('returns devices in a successful Result wrapper', async () => {
     const devices = [
       {

@@ -34,6 +34,8 @@
 - 环境文件：后端运行配置位于 `backend/.env`，该文件已由 `.gitignore` 排除，不得提交到 Git；提交前请同步更新 `backend/.env.example`。
 - `PORT`：NestJS 后端监听端口。默认值为 `3000`。
 - `FRONTEND_ORIGIN`：前端允许的 CORS 来源。本地默认值为 `http://localhost:5173`。
+- `FRONTEND_URL`：生成设备二维码及允许 CORS 的前端完整根地址。局域网真机扫码时应设为当前电脑的可访问地址（例如 `http://172.20.10.2:5173`），扫码地址格式固定为 `${FRONTEND_URL}/scan/{deviceId}`。
+- `VITE_API_BASE_URL`：前端可选的 API 根地址（含 `/api/v1`）。未设置时，前端自动使用当前访问主机名拼接 `http://{hostname}:3000/api/v1`，从而支持局域网真机访问。
 - `DATABASE_URL`：Prisma MySQL 连接串。本地 Docker Compose 开发环境使用 `mysql://<username>:<password>@localhost:3307/imc`，其中用户、密码以本地 `backend/.env` 为准，不得提交真实密码。
 - `JWT_SECRET`：JWT 签名和校验密钥；必须在所有环境中设置为足够长的随机值。不得提交、记录或在日志中输出真实值；可用 `openssl rand -hex 32` 生成。
 - `JWT_EXPIRES_IN`：JWT 有效期，单位为秒；本地默认值为 `86400`（24 小时）。
