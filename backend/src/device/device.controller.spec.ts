@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { DeviceController } from './device.controller.js';
 
 describe('DeviceController', () => {
@@ -23,5 +24,66 @@ describe('DeviceController', () => {
       message: 'success',
       data: devices,
     });
+  });
+
+  it('creates a device in a successful Result wrapper', async () => {
+    const device = {
+      id: '550e8400-e29b-41d4-a716-446655440001',
+      name: '服务器',
+      model: 'R740',
+      status: 'ACTIVE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const service = {
+      create: vi.fn().mockResolvedValue(device),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(
+      controller.create({
+        name: '服务器',
+        model: 'R740',
+        status: 'ACTIVE',
+      }),
+    ).resolves.toMatchObject({
+      code: 0,
+      message: 'success',
+      data: device,
+    });
+  });
+
+  it('rejects an invalid Device status', async () => {
+    const service = {
+      create: vi.fn(),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(
+      controller.create({
+        name: '服务器',
+        model: 'R740',
+        status: 'INVALID',
+      } as never),
+    ).rejects.toMatchObject({
+      status: HttpStatus.BAD_REQUEST,
+    });
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects empty required fields', async () => {
+    const service = {
+      create: vi.fn(),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(
+      controller.create({
+        name: ' ',
+        model: '',
+        status: 'ACTIVE',
+      }),
+    ).rejects.toBeInstanceOf(HttpException);
+    expect(service.create).not.toHaveBeenCalled();
   });
 });
