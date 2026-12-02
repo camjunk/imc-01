@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpException,
   HttpStatus,
@@ -19,6 +20,7 @@ import {
 } from './create-device.dto.js';
 import { QueryDeviceDto } from './query-device.dto.js';
 import { UpdateDeviceDto } from './update-device.dto.js';
+import { UpdateDeviceStatusDto } from './update-device-status.dto.js';
 
 @Controller('devices')
 export class DeviceController {
@@ -103,5 +105,20 @@ export class DeviceController {
     }
 
     return successResult(await this.deviceService.update(id, input));
+  }
+
+  @Patch(':id/status')
+  async updateStatus(
+    @Param('id') id: string,
+    @Body() input: UpdateDeviceStatusDto,
+  ): Promise<Result<Device>> {
+    return successResult(
+      await this.deviceService.updateStatus(id, input.status),
+    );
+  }
+
+  @Delete(':id')
+  async remove(@Param('id') id: string): Promise<Result<{ id: string }>> {
+    return successResult(await this.deviceService.remove(id), '设备删除成功');
   }
 }

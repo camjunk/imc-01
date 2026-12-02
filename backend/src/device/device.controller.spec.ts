@@ -129,6 +129,41 @@ describe('DeviceController', () => {
     expect(service.update).not.toHaveBeenCalled();
   });
 
+  it('updates a device status in a successful Result wrapper', async () => {
+    const device = {
+      id: 'device-1',
+      name: '服务器',
+      model: 'R740',
+      status: 'OFFLINE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const service = {
+      updateStatus: vi.fn().mockResolvedValue(device),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(
+      controller.updateStatus('device-1', { status: 'OFFLINE' }),
+    ).resolves.toMatchObject({
+      code: 0,
+      data: device,
+    });
+  });
+
+  it('removes a device in a successful Result wrapper', async () => {
+    const service = {
+      remove: vi.fn().mockResolvedValue({ id: 'device-1' }),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(controller.remove('device-1')).resolves.toMatchObject({
+      code: 0,
+      message: '设备删除成功',
+      data: { id: 'device-1' },
+    });
+  });
+
   it('rejects an invalid Device status', async () => {
     const service = {
       create: vi.fn(),

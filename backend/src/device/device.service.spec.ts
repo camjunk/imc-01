@@ -179,6 +179,49 @@ describe('DeviceService', () => {
     });
   });
 
+  it('updates only the device status', async () => {
+    const updatedDevice = {
+      id: 'device-1',
+      name: '服务器',
+      model: 'R750',
+      status: 'OFFLINE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const prisma = {
+      device: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'device-1' }),
+        update: vi.fn().mockResolvedValue(updatedDevice),
+      },
+    };
+    const service = new DeviceService(prisma as never);
+
+    await expect(
+      service.updateStatus('device-1', 'OFFLINE'),
+    ).resolves.toEqual(updatedDevice);
+    expect(prisma.device.update).toHaveBeenCalledWith({
+      where: { id: 'device-1' },
+      data: { status: 'OFFLINE' },
+    });
+  });
+
+  it('physically deletes a device', async () => {
+    const prisma = {
+      device: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'device-1' }),
+        delete: vi.fn().mockResolvedValue({ id: 'device-1' }),
+      },
+    };
+    const service = new DeviceService(prisma as never);
+
+    await expect(service.remove('device-1')).resolves.toEqual({
+      id: 'device-1',
+    });
+    expect(prisma.device.delete).toHaveBeenCalledWith({
+      where: { id: 'device-1' },
+    });
+  });
+
   it('returns a paged Device result with filters', async () => {
     const devices = [
       {

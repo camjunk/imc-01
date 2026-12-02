@@ -20,6 +20,7 @@ describe('Authentication (e2e)', () => {
     createdAt: new Date(),
     updatedAt: new Date(),
   };
+  const deletedDeviceIds = new Set<string>();
 
   beforeAll(async () => {
     password = await bcrypt.hash('123456', 4);
@@ -40,7 +41,11 @@ describe('Authentication (e2e)', () => {
         },
         device: {
           findUnique: vi.fn().mockImplementation(({ where }) =>
-            Promise.resolve(where.id === device.id ? device : null),
+            Promise.resolve(
+              where.id === device.id && !deletedDeviceIds.has(where.id)
+                ? device
+                : null,
+            ),
           ),
           update: vi.fn().mockImplementation(({ data }) =>
             Promise.resolve({
@@ -49,6 +54,10 @@ describe('Authentication (e2e)', () => {
               updatedAt: new Date(),
             }),
           ),
+          delete: vi.fn().mockImplementation(({ where }) => {
+            deletedDeviceIds.add(where.id);
+            return Promise.resolve({ id: where.id });
+          }),
         },
       })
       .compile();
@@ -195,6 +204,62 @@ describe('Authentication (e2e)', () => {
         status: 'MAINTENANCE',
       },
     });
+  });
+
+  it('requires authentication for status updates and deletion', async () => {
+    await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}/status`)
+      .send({ status: 'ACTIVE' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/devices/${device.id}`)
+      .expect(401);
+  });
+
+  it('validates status transitions and physically deletes a device', async () => {
+    const loginResponse = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: '123456' })
+      .expect(201);
+    const authorization = `Bearer ${loginResponse.body.data.accessToken as string}`;
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}/status`)
+      .set('Authorization', authorization)
+      .send({})
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}/status`)
+      .set('Authorization', authorization)
+      .send({ status: 'INVALID' })
+      .expect(400);
+
+    const statusResponse = await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}/status`)
+      .set('Authorization', authorization)
+      .send({ status: 'OFFLINE' })
+      .expect(200);
+
+    expect(statusResponse.body.data).toMatchObject({
+      id: device.id,
+      status: 'OFFLINE',
+    });
+
+    const deleteResponse = await request(app.getHttpServer())
+      .delete(`/api/v1/devices/${device.id}`)
+      .set('Authorization', authorization)
+      .expect(200);
+
+    expect(deleteResponse.body).toMatchObject({
+      code: 0,
+      data: { id: device.id },
+    });
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/devices/${device.id}`)
+      .expect(404);
   });
 
   afterAll(async () => {

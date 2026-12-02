@@ -6,6 +6,7 @@ import type { CreateDeviceDto } from './create-device.dto.js';
 import type { QueryDeviceDto } from './query-device.dto.js';
 import type { UpdateDeviceDto } from './update-device.dto.js';
 import type { Prisma } from '@prisma/client';
+import type { DeviceStatus } from './create-device.dto.js';
 
 export interface DevicePage {
   list: Device[];
@@ -97,5 +98,23 @@ export class DeviceService {
       where: { id },
       data: input,
     });
+  }
+
+  async updateStatus(id: string, status: DeviceStatus): Promise<Device> {
+    await this.findById(id);
+
+    return this.prisma.device.update({
+      where: { id },
+      data: { status },
+    });
+  }
+
+  async remove(id: string): Promise<{ id: string }> {
+    await this.findById(id);
+    await this.prisma.device.delete({
+      where: { id },
+    });
+
+    return { id };
   }
 }

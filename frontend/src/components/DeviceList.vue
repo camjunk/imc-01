@@ -16,6 +16,7 @@ import {
   NInput,
   NModal,
   NPagination,
+  NPopconfirm,
   NSelect,
   NSpace,
   NSpin,
@@ -54,6 +55,8 @@ const qrDevice = ref<Device | null>(null)
 const detailDrawerVisible = ref(false)
 const detailDevice = ref<Device | null>(null)
 const updateLoading = ref(false)
+const statusLoadingIds = ref<Set<string>>(new Set())
+const deleteLoadingIds = ref<Set<string>>(new Set())
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
@@ -159,7 +162,7 @@ const columns: DataTableColumns<Device> = [
   {
     title: '操作',
     key: 'actions',
-    width: 170,
+    width: 300,
     render(row) {
       return h(
         NSpace,
@@ -181,6 +184,43 @@ const columns: DataTableColumns<Device> = [
                 onClick: () => void openQrModal(row),
               },
               { default: () => '二维码' },
+            ),
+            h(
+              NButton,
+              {
+                size: 'small',
+                text: true,
+                type: 'primary',
+                loading: statusLoadingIds.value.has(row.id),
+                disabled: deleteLoadingIds.value.has(row.id),
+                onClick: () => void toggleDeviceStatus(row),
+              },
+              {
+                default: () =>
+                  row.status === 'ACTIVE' ? '下线' : '上架',
+              },
+            ),
+            h(
+              NPopconfirm,
+              {
+                positiveText: '删除',
+                negativeText: '取消',
+                onPositiveClick: () => deleteDevice(row),
+              },
+              {
+                trigger: () => h(
+                  NButton,
+                  {
+                    size: 'small',
+                    text: true,
+                    type: 'error',
+                    loading: deleteLoadingIds.value.has(row.id),
+                    disabled: statusLoadingIds.value.has(row.id),
+                  },
+                  { default: () => '删除' },
+                ),
+                default: () => `确认删除设备“${row.name}”？删除后不可恢复。`,
+              },
             ),
           ],
         },
@@ -250,6 +290,69 @@ function handlePageSizeChange(nextPageSize: number) {
 
 function openModal() {
   modalVisible.value = true
+}
+
+function setRowLoading(
+  target: typeof statusLoadingIds,
+  id: string,
+  loading: boolean,
+) {
+  const next = new Set(target.value)
+  if (loading) {
+    next.add(id)
+  } else {
+    next.delete(id)
+  }
+  target.value = next
+}
+
+async function toggleDeviceStatus(device: Device) {
+  if (statusLoadingIds.value.has(device.id)) return
+
+  const nextStatus: DeviceStatus = device.status === 'ACTIVE'
+    ? 'OFFLINE'
+    : 'ACTIVE'
+  setRowLoading(statusLoadingIds, device.id, true)
+
+  try {
+    const response = await apiClient.patch<Result<Device>>(
+      `/devices/${device.id}/status`,
+      { status: nextStatus },
+    )
+    if (response.data.code !== 0) {
+      throw new Error(response.data.message)
+    }
+
+    message.success(nextStatus === 'ACTIVE' ? '设备已上架' : '设备已下线')
+    await loadDevices()
+  } catch (error) {
+    message.error(getErrorMessage(error, '设备状态更新失败'))
+  } finally {
+    setRowLoading(statusLoadingIds, device.id, false)
+  }
+}
+
+async function deleteDevice(device: Device) {
+  if (deleteLoadingIds.value.has(device.id)) return false
+
+  setRowLoading(deleteLoadingIds, device.id, true)
+  try {
+    const response = await apiClient.delete<Result<{ id: string }>>(
+      `/devices/${device.id}`,
+    )
+    if (response.data.code !== 0) {
+      throw new Error(response.data.message)
+    }
+
+    message.success('设备删除成功')
+    await loadDevices()
+    return true
+  } catch (error) {
+    message.error(getErrorMessage(error, '设备删除失败'))
+    return false
+  } finally {
+    setRowLoading(deleteLoadingIds, device.id, false)
+  }
 }
 
 const editForm = reactive({
