@@ -9,8 +9,11 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { successResult, type Result } from '../common/result.js';
 import { Public } from '../auth/public.decorator.js';
 import { DeviceService } from './device.service.js';
@@ -23,10 +26,22 @@ import { Audit } from '../audit/audit.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
+import { StorageService } from '../storage/storage.service.js';
+
+const IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 
 @Controller('devices')
 export class DeviceController {
-  constructor(private readonly deviceService: DeviceService) {}
+  constructor(
+    private readonly deviceService: DeviceService,
+    private readonly storageService: StorageService,
+  ) {}
 
   @Public()
   @Get(':id')
@@ -86,6 +101,56 @@ export class DeviceController {
       status,
     });
     return successResult(device);
+  }
+
+  @Post(':id/image')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Audit('UPDATE_IMAGE')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadImage(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<Result<Device>> {
+    if (!file) {
+      throw new HttpException(
+        {
+          code: 40001,
+          message: '请选择要上传的图片',
+          data: null,
+          traceId: crypto.randomUUID(),
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    if (!IMAGE_MIME_TYPES.has(file.mimetype)) {
+      throw new HttpException(
+        {
+          code: 40001,
+          message: '仅支持 JPG、PNG、WebP 或 GIF 图片',
+          data: null,
+          traceId: crypto.randomUUID(),
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      throw new HttpException(
+        {
+          code: 40001,
+          message: '图片大小不能超过 2MB',
+          data: null,
+          traceId: crypto.randomUUID(),
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    await this.deviceService.findById(id);
+    const { imageUrl } = await this.storageService.uploadDeviceImage(id, file);
+    return successResult(await this.deviceService.updateImageUrl(id, imageUrl));
   }
 
   @Patch(':id')

@@ -39,6 +39,10 @@
 - `DATABASE_URL`：Prisma MySQL 连接串。本地 Docker Compose 开发环境使用 `mysql://<username>:<password>@localhost:3307/imc`，其中用户、密码以本地 `backend/.env` 为准，不得提交真实密码。
 - `JWT_SECRET`：JWT 签名和校验密钥；必须在所有环境中设置为足够长的随机值。不得提交、记录或在日志中输出真实值；可用 `openssl rand -hex 32` 生成。
 - `JWT_EXPIRES_IN`：JWT 有效期，单位为秒；本地默认值为 `86400`（24 小时）。
+- `MINIO_ENDPOINT` / `MINIO_PORT` / `MINIO_USE_SSL`：后端连接 MinIO 的地址、端口和 SSL 开关；本地 Docker 默认 `127.0.0.1:9000`。
+- `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`：MinIO 访问凭据；真实值仅保留在未跟踪的 `.env`，必须与 Compose 服务配置一致。
+- `MINIO_BUCKET`：设备附件 Bucket，默认 `imc-assets`；StorageModule 启动时自动创建并配置公开只读。
+- `MINIO_PUBLIC_URL`：浏览器访问 MinIO 图片的公开根地址。局域网联调时必须使用前端可访问的主机地址，不能使用 `localhost`。
 - 新增环境变量时，必须同时在 `backend/.env.example` 中补充变量名、用途和安全占位值，并在此处说明默认值或约定。
 - 密钥和数据库凭据不得写入源码、提交信息、测试夹具或提交到仓库；测试可使用仅限测试进程使用的固定占位密钥。
 

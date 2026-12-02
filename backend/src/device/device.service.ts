@@ -40,9 +40,9 @@ export class DeviceService {
   async generateQrCode(id: string): Promise<string> {
     const device = await this.findById(id);
     const frontendUrl = (
-      process.env.FRONTEND_URL
-      ?? process.env.FRONTEND_ORIGIN
-      ?? 'http://localhost:5173'
+      process.env.FRONTEND_URL ??
+      process.env.FRONTEND_ORIGIN ??
+      'http://localhost:5173'
     ).replace(/\/+$/, '');
 
     return QRCode.toDataURL(`${frontendUrl}/scan/${device.id}`, {
@@ -106,6 +106,13 @@ export class DeviceService {
     return this.prisma.device.update({
       where: { id },
       data: { status },
+    });
+  }
+
+  async updateImageUrl(id: string, imageUrl: string): Promise<Device> {
+    return this.prisma.device.update({
+      where: { id },
+      data: { imageUrl },
     });
   }
 

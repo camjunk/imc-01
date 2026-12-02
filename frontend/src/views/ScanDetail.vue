@@ -6,9 +6,11 @@ import {
   NCard,
   NDescriptions,
   NDescriptionsItem,
+  NImage,
   NResult,
   NSpin,
   NTag,
+  NText,
 } from 'naive-ui'
 import { publicApiClient } from '../api/client'
 import type { Result } from '../api/types'
@@ -18,6 +20,7 @@ interface Device {
   name: string
   model: string
   status: string
+  imageUrl?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -139,6 +142,17 @@ watch(() => route.params.id, () => void loadDevice(), { immediate: true })
         </n-descriptions-item>
         <n-descriptions-item label="更新时间">
           {{ formatDate(device.updatedAt) }}
+        </n-descriptions-item>
+        <n-descriptions-item label="设备图片">
+          <n-image
+            v-if="device.imageUrl"
+            class="scan-device-image"
+            :src="device.imageUrl"
+            :alt="`${device.name}设备图片`"
+            width="100%"
+            object-fit="contain"
+          />
+          <n-text v-else depth="3">暂无图片</n-text>
         </n-descriptions-item>
       </n-descriptions>
     </n-card>

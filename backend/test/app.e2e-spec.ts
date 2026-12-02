@@ -6,6 +6,7 @@ import { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { StorageService } from './../src/storage/storage.service.js';
 
 process.env.JWT_SECRET = 'e2e-test-secret';
 
@@ -22,6 +23,10 @@ describe('Authentication (e2e)', () => {
   };
   const deletedDeviceIds = new Set<string>();
   const auditLogs: Array<Record<string, unknown>> = [];
+  const uploadDeviceImage = vi.fn().mockResolvedValue({
+    objectName: 'devices/device-1/upload.png',
+    imageUrl: 'http://127.0.0.1:9000/imc-assets/devices/device-1/upload.png',
+  });
 
   beforeAll(async () => {
     password = await bcrypt.hash('123456', 4);
@@ -113,6 +118,8 @@ describe('Authentication (e2e)', () => {
           .fn()
           .mockImplementation((queries) => Promise.all(queries)),
       })
+      .overrideProvider(StorageService)
+      .useValue({ uploadDeviceImage })
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -176,6 +183,12 @@ describe('Authentication (e2e)', () => {
         model: 'USER',
         status: 'ACTIVE',
       })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/devices/${device.id}/image`)
+      .set('Authorization', authorization)
+      .attach('file', Buffer.from('not-a-real-image'), 'forbidden-device.png')
       .expect(403);
 
     await request(app.getHttpServer())
@@ -305,6 +318,11 @@ describe('Authentication (e2e)', () => {
     const authorization = `Bearer ${loginResponse.body.data.accessToken as string}`;
 
     await request(app.getHttpServer())
+      .post(`/api/v1/devices/${device.id}/image`)
+      .set('Authorization', authorization)
+      .expect(400);
+
+    await request(app.getHttpServer())
       .patch(`/api/v1/devices/${device.id}`)
       .set('Authorization', authorization)
       .send({})
@@ -352,6 +370,57 @@ describe('Authentication (e2e)', () => {
     await request(app.getHttpServer())
       .delete(`/api/v1/devices/${device.id}`)
       .expect(401);
+  });
+
+  it('allows an ADMIN to upload a device image', async () => {
+    const loginResponse = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: '123456' })
+      .expect(201);
+
+    const authorization = `Bearer ${loginResponse.body.data.accessToken as string}`;
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/devices/${device.id}/image`)
+      .set('Authorization', authorization)
+      .attach('file', Buffer.from('not-an-image'), {
+        filename: 'device.txt',
+        contentType: 'text/plain',
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/devices/${device.id}/image`)
+      .set('Authorization', authorization)
+      .attach('file', Buffer.alloc(2 * 1024 * 1024 + 1), {
+        filename: 'large.png',
+        contentType: 'image/png',
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/devices/missing/image')
+      .set('Authorization', authorization)
+      .attach('file', Buffer.from('valid-image-content'), {
+        filename: 'missing.png',
+        contentType: 'image/png',
+      })
+      .expect(404);
+
+    const response = await request(app.getHttpServer())
+      .post(`/api/v1/devices/${device.id}/image`)
+      .set('Authorization', authorization)
+      .attach('file', Buffer.from('valid-image-content'), {
+        filename: 'device.png',
+        contentType: 'image/png',
+      })
+      .expect(201);
+
+    expect(uploadDeviceImage).toHaveBeenCalledOnce();
+    expect(response.body.data).toMatchObject({
+      id: device.id,
+      imageUrl: 'http://127.0.0.1:9000/imc-assets/devices/device-1/upload.png',
+    });
   });
 
   it('validates status transitions and physically deletes a device', async () => {

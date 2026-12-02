@@ -21,6 +21,7 @@ import {
   NEmpty,
   NForm,
   NFormItem,
+  NImage,
   NInput,
   NModal,
   NPagination,
@@ -30,9 +31,12 @@ import {
   NSpin,
   NTag,
   NText,
+  NUpload,
   useMessage,
   type DataTableColumns,
   type FormRules,
+  type UploadCustomRequestOptions,
+  type UploadFileInfo,
 } from 'naive-ui'
 import { apiClient, ROLE_KEY, type UserRole } from '../api/client'
 import type { Result } from '../api/types'
@@ -42,6 +46,7 @@ interface Device {
   name: string
   model: string
   status: string
+  imageUrl?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -63,6 +68,7 @@ const qrDevice = ref<Device | null>(null)
 const detailDrawerVisible = ref(false)
 const detailDevice = ref<Device | null>(null)
 const updateLoading = ref(false)
+const imageUploadLoading = ref(false)
 const statusLoadingIds = ref<Set<string>>(new Set())
 const deleteLoadingIds = ref<Set<string>>(new Set())
 const page = ref(1)
@@ -405,6 +411,7 @@ function resetDetailDrawer() {
   editForm.model = ''
   editForm.status = 'ACTIVE'
   updateLoading.value = false
+  imageUploadLoading.value = false
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -458,6 +465,67 @@ function downloadQrCode() {
   document.body.appendChild(link)
   link.click()
   link.remove()
+}
+
+function beforeImageUpload({ file }: { file: UploadFileInfo }): boolean {
+  if (
+    !file.type
+    || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(
+      file.type,
+    )
+  ) {
+    message.error('仅支持 JPG、PNG、WebP 或 GIF 图片')
+    return false
+  }
+  if ((file.file?.size ?? 0) > 2 * 1024 * 1024) {
+    message.error('图片大小不能超过 2MB')
+    return false
+  }
+  return true
+}
+
+async function uploadDeviceImage(options: UploadCustomRequestOptions) {
+  const rawFile = options.file.file
+
+  if (!detailDevice.value || !rawFile) {
+    message.error('未读取到图片文件，请重新选择')
+    options.onError()
+    return
+  }
+  if (!ensureAdmin()) {
+    options.onError()
+    return
+  }
+
+  imageUploadLoading.value = true
+  const formData = new FormData()
+  formData.append('file', rawFile)
+
+  try {
+    const response = await apiClient.post<Result<Device>>(
+      `/devices/${detailDevice.value.id}/image`,
+      formData,
+    )
+    if (response.data.code !== 0) {
+      throw new Error(response.data.message)
+    }
+
+    detailDevice.value = response.data.data
+    editForm.name = response.data.data.name
+    editForm.model = response.data.data.model
+    editForm.status = response.data.data.status as DeviceStatus
+    message.success('设备图片上传成功')
+    await loadDevices()
+    options.onProgress({ percent: 100 })
+    options.onFinish()
+  } catch (error) {
+    if (!isForbidden(error)) {
+      message.error(getErrorMessage(error, '设备图片上传失败'))
+    }
+    options.onError()
+  } finally {
+    imageUploadLoading.value = false
+  }
 }
 
 function resetForm() {
@@ -706,6 +774,32 @@ onUnmounted(() => {
               {{ new Date(detailDevice.updatedAt).toLocaleString() }}
             </n-descriptions-item>
           </n-descriptions>
+
+          <section class="device-image-section">
+            <div class="device-image-heading">设备图片</div>
+            <n-image
+              v-if="detailDevice.imageUrl"
+              :src="detailDevice.imageUrl"
+              :alt="`${detailDevice.name}设备图片`"
+              width="100%"
+              class="device-image-preview"
+              object-fit="contain"
+            />
+            <n-empty v-else description="暂无设备图片" />
+            <n-upload
+              v-if="isAdmin"
+              accept="image/*"
+              :max="1"
+              :show-file-list="false"
+              :disabled="imageUploadLoading"
+              :custom-request="uploadDeviceImage"
+              @before-upload="beforeImageUpload"
+            >
+              <n-button :loading="imageUploadLoading">
+                {{ detailDevice.imageUrl ? '更换图片' : '上传图片' }}
+              </n-button>
+            </n-upload>
+          </section>
 
           <n-form
             ref="editFormRef"
