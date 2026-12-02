@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { TOKEN_KEY } from '../api/client'
 import DeviceList from '../components/DeviceList.vue'
-import Layout from '../components/Layout.vue'
+import MainLayout from '../layouts/MainLayout.vue'
 import Login from '../views/Login.vue'
 import ScanDetail from '../views/ScanDetail.vue'
 
@@ -10,7 +10,7 @@ export const router = createRouter({
   routes: [
     {
       path: '/',
-      component: Layout,
+      component: MainLayout,
       children: [
         {
           path: '',
@@ -19,6 +19,7 @@ export const router = createRouter({
         {
           path: 'devices',
           component: DeviceList,
+          meta: { title: '设备台账' },
         },
       ],
     },
