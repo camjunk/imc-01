@@ -21,3 +21,11 @@
 - Controller 返回统一 Result<T> 包装
 - 所有查询必须考虑数据权限（机房/项目维度）
 - 审计日志字段：operator, action, target, timestamp, detail
+
+## 工程结构
+- `backend/`: NestJS 后端，Prisma ORM，全局前缀 `/api/v1`
+- `frontend/`: Vite + Vue3 + Naive UI，默认运行在 5173 端口
+- `docker-compose.yml`: 管理本地 MySQL（及其他后续加入的中间件）
+
+## 数据库约定
+- 使用 Prisma 管理表结构，业务修改必须通过修改 `backend/prisma/schema.prisma` 并执行 `npx prisma db push` 完成。
