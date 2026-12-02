@@ -9,19 +9,20 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { successResult, type Result } from '../common/result.js';
 import { Public } from '../auth/public.decorator.js';
 import { DeviceService } from './device.service.js';
 import type { Device } from '@prisma/client';
-import {
-  DEVICE_STATUSES,
-  type CreateDeviceDto,
-} from './create-device.dto.js';
+import { DEVICE_STATUSES, type CreateDeviceDto } from './create-device.dto.js';
 import { QueryDeviceDto } from './query-device.dto.js';
 import { UpdateDeviceDto } from './update-device.dto.js';
 import { UpdateDeviceStatusDto } from './update-device-status.dto.js';
 import { Audit } from '../audit/audit.decorator.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { RolesGuard } from '../auth/roles.guard.js';
 
 @Controller('devices')
 export class DeviceController {
@@ -47,6 +48,8 @@ export class DeviceController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Audit('CREATE')
   async create(@Body() input: CreateDeviceDto): Promise<Result<Device>> {
     const name = input?.name?.trim();
@@ -86,15 +89,17 @@ export class DeviceController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Audit('UPDATE')
   async update(
     @Param('id') id: string,
     @Body() input: UpdateDeviceDto,
   ): Promise<Result<Device>> {
     if (
-      input.name === undefined
-      && input.model === undefined
-      && input.status === undefined
+      input.name === undefined &&
+      input.model === undefined &&
+      input.status === undefined
     ) {
       throw new HttpException(
         {
@@ -111,6 +116,8 @@ export class DeviceController {
   }
 
   @Patch(':id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Audit('CHANGE_STATUS')
   async updateStatus(
     @Param('id') id: string,
@@ -122,6 +129,8 @@ export class DeviceController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Audit('DELETE')
   async remove(@Param('id') id: string): Promise<Result<{ id: string }>> {
     return successResult(await this.deviceService.remove(id), '设备删除成功');

@@ -29,7 +29,7 @@ describe('AuthService', () => {
 
     await expect(
       service.login({ username: 'admin', password: '123456' }),
-    ).resolves.toEqual({ accessToken: 'signed-token' });
+    ).resolves.toEqual({ accessToken: 'signed-token', role: 'ADMIN' });
     expect(signAsync).toHaveBeenCalledWith({
       sub: 'user-1',
       username: 'admin',

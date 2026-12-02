@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  h,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton,
@@ -26,7 +34,7 @@ import {
   type DataTableColumns,
   type FormRules,
 } from 'naive-ui'
-import { apiClient } from '../api/client'
+import { apiClient, ROLE_KEY, type UserRole } from '../api/client'
 import type { Result } from '../api/types'
 
 interface Device {
@@ -66,6 +74,10 @@ const formRef = ref<InstanceType<typeof NForm>>()
 const editFormRef = ref<InstanceType<typeof NForm>>()
 const mobileMedia = window.matchMedia('(max-width: 640px)')
 const isMobile = ref(mobileMedia.matches)
+const role = ref<UserRole | null>(
+  localStorage.getItem(ROLE_KEY) as UserRole | null,
+)
+const isAdmin = computed(() => role.value === 'ADMIN')
 
 function updateMobileState(event: MediaQueryListEvent) {
   isMobile.value = event.matches
@@ -164,65 +176,72 @@ const columns: DataTableColumns<Device> = [
     key: 'actions',
     width: 300,
     render(row) {
+      const actions = [
+        h(
+          NButton,
+          {
+            size: 'small',
+            onClick: () => openDetailDrawer(row),
+          },
+          { default: () => '详情' },
+        ),
+        h(
+          NButton,
+          {
+            size: 'small',
+            onClick: () => void openQrModal(row),
+          },
+          { default: () => '二维码' },
+        ),
+      ]
+
+      if (isAdmin.value) {
+        actions.push(
+          h(
+            NButton,
+            {
+              size: 'small',
+              text: true,
+              type: 'primary',
+              loading: statusLoadingIds.value.has(row.id),
+              disabled: deleteLoadingIds.value.has(row.id),
+              onClick: () => void toggleDeviceStatus(row),
+            },
+            {
+              default: () =>
+                row.status === 'ACTIVE' ? '下线' : '上架',
+            },
+          ),
+          h(
+            NPopconfirm,
+            {
+              positiveText: '删除',
+              negativeText: '取消',
+              onPositiveClick: () => deleteDevice(row),
+            },
+            {
+              trigger: () => h(
+                NButton,
+                {
+                  size: 'small',
+                  text: true,
+                  type: 'error',
+                  loading: deleteLoadingIds.value.has(row.id),
+                  disabled: statusLoadingIds.value.has(row.id),
+                },
+                { default: () => '删除' },
+              ),
+              default: () => `确认删除设备“${row.name}”？删除后不可恢复。`,
+            },
+          ),
+        )
+      }
+
       return h(
         NSpace,
         { size: 6, wrap: false },
         {
-          default: () => [
-            h(
-              NButton,
-              {
-                size: 'small',
-                onClick: () => openDetailDrawer(row),
-              },
-              { default: () => '详情' },
-            ),
-            h(
-              NButton,
-              {
-                size: 'small',
-                onClick: () => void openQrModal(row),
-              },
-              { default: () => '二维码' },
-            ),
-            h(
-              NButton,
-              {
-                size: 'small',
-                text: true,
-                type: 'primary',
-                loading: statusLoadingIds.value.has(row.id),
-                disabled: deleteLoadingIds.value.has(row.id),
-                onClick: () => void toggleDeviceStatus(row),
-              },
-              {
-                default: () =>
-                  row.status === 'ACTIVE' ? '下线' : '上架',
-              },
-            ),
-            h(
-              NPopconfirm,
-              {
-                positiveText: '删除',
-                negativeText: '取消',
-                onPositiveClick: () => deleteDevice(row),
-              },
-              {
-                trigger: () => h(
-                  NButton,
-                  {
-                    size: 'small',
-                    text: true,
-                    type: 'error',
-                    loading: deleteLoadingIds.value.has(row.id),
-                    disabled: statusLoadingIds.value.has(row.id),
-                  },
-                  { default: () => '删除' },
-                ),
-                default: () => `确认删除设备“${row.name}”？删除后不可恢复。`,
-              },
-            ),
-          ],
+          default: () => actions,
         },
       )
     },
@@ -289,6 +308,7 @@ function handlePageSizeChange(nextPageSize: number) {
 }
 
 function openModal() {
+  if (!ensureAdmin()) return
   modalVisible.value = true
 }
 
@@ -307,6 +327,7 @@ function setRowLoading(
 }
 
 async function toggleDeviceStatus(device: Device) {
+  if (!ensureAdmin()) return
   if (statusLoadingIds.value.has(device.id)) return
 
   const nextStatus: DeviceStatus = device.status === 'ACTIVE'
@@ -326,13 +347,16 @@ async function toggleDeviceStatus(device: Device) {
     message.success(nextStatus === 'ACTIVE' ? '设备已上架' : '设备已下线')
     await loadDevices()
   } catch (error) {
-    message.error(getErrorMessage(error, '设备状态更新失败'))
+    if (!isForbidden(error)) {
+      message.error(getErrorMessage(error, '设备状态更新失败'))
+    }
   } finally {
     setRowLoading(statusLoadingIds, device.id, false)
   }
 }
 
 async function deleteDevice(device: Device) {
+  if (!ensureAdmin()) return false
   if (deleteLoadingIds.value.has(device.id)) return false
 
   setRowLoading(deleteLoadingIds, device.id, true)
@@ -348,7 +372,9 @@ async function deleteDevice(device: Device) {
     await loadDevices()
     return true
   } catch (error) {
-    message.error(getErrorMessage(error, '设备删除失败'))
+    if (!isForbidden(error)) {
+      message.error(getErrorMessage(error, '设备删除失败'))
+    }
     return false
   } finally {
     setRowLoading(deleteLoadingIds, device.id, false)
@@ -387,6 +413,16 @@ function getErrorMessage(error: unknown, fallback: string): string {
     return result?.message ?? fallback
   }
   return error instanceof Error ? error.message : fallback
+}
+
+function ensureAdmin(): boolean {
+  if (isAdmin.value) return true
+  message.error('无权限执行此操作')
+  return false
+}
+
+function isForbidden(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 403
 }
 
 async function openQrModal(device: Device) {
@@ -431,6 +467,8 @@ function resetForm() {
 }
 
 async function submitCreate() {
+  if (!ensureAdmin()) return
+
   try {
     await formRef.value?.validate()
   } catch {
@@ -456,13 +494,18 @@ async function submitCreate() {
     resetForm()
     await loadDevices()
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '创建设备失败')
+    if (!isForbidden(error)) {
+      message.error(
+        getErrorMessage(error, '创建设备失败'),
+      )
+    }
   } finally {
     submitting.value = false
   }
 }
 
 async function submitUpdate() {
+  if (!ensureAdmin()) return
   if (!detailDevice.value) return
 
   try {
@@ -489,7 +532,9 @@ async function submitUpdate() {
     detailDrawerVisible.value = false
     await loadDevices()
   } catch (error) {
-    message.error(getErrorMessage(error, '设备更新失败'))
+    if (!isForbidden(error)) {
+      message.error(getErrorMessage(error, '设备更新失败'))
+    }
   } finally {
     updateLoading.value = false
   }
@@ -517,7 +562,9 @@ onUnmounted(() => {
 <template>
   <n-card title="设备台账" :bordered="false" segmented>
     <template #header-extra>
-      <n-button type="primary" @click="openModal">新增设备</n-button>
+      <n-button v-if="isAdmin" type="primary" @click="openModal">
+        新增设备
+      </n-button>
     </template>
 
     <n-space vertical>
@@ -671,18 +718,21 @@ onUnmounted(() => {
               <n-input
                 v-model:value="editForm.name"
                 placeholder="请输入设备名称"
+                :disabled="!isAdmin"
               />
             </n-form-item>
             <n-form-item label="型号" path="model">
               <n-input
                 v-model:value="editForm.model"
                 placeholder="请输入设备型号"
+                :disabled="!isAdmin"
               />
             </n-form-item>
             <n-form-item label="状态" path="status">
               <n-select
                 v-model:value="editForm.status"
                 :options="statusOptions"
+                :disabled="!isAdmin"
               />
             </n-form-item>
           </n-form>
@@ -694,6 +744,7 @@ onUnmounted(() => {
               取消
             </n-button>
             <n-button
+              v-if="isAdmin"
               type="primary"
               :loading="updateLoading"
               :disabled="!detailDevice"

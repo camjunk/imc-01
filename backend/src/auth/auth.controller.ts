@@ -12,7 +12,7 @@ export class AuthController {
   @Post('login')
   async login(
     @Body() input: LoginDto,
-  ): Promise<Result<{ accessToken: string }>> {
+  ): Promise<Result<{ accessToken: string; role: 'ADMIN' | 'USER' }>> {
     return successResult(await this.authService.login(input));
   }
 }

@@ -1,65 +1,78 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import { TOKEN_KEY } from '../api/client'
-import DeviceList from '../components/DeviceList.vue'
-import MainLayout from '../layouts/MainLayout.vue'
-import AuditLogList from '../views/AuditLogList.vue'
-import Login from '../views/Login.vue'
-import ScanDetail from '../views/ScanDetail.vue'
+import { createRouter, createWebHistory } from "vue-router";
+import { ROLE_KEY, TOKEN_KEY } from "../api/client";
+import DeviceList from "../components/DeviceList.vue";
+import MainLayout from "../layouts/MainLayout.vue";
+import AuditLogList from "../views/AuditLogList.vue";
+import Dashboard from "../views/Dashboard.vue";
+import Login from "../views/Login.vue";
+import ScanDetail from "../views/ScanDetail.vue";
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
-      path: '/',
+      path: "/",
       component: MainLayout,
       children: [
         {
-          path: '',
-          redirect: '/devices',
+          path: "",
+          redirect: "/dashboard",
         },
         {
-          path: 'devices',
+          path: "dashboard",
+          component: Dashboard,
+          meta: { title: "仪表盘" },
+        },
+        {
+          path: "devices",
           component: DeviceList,
-          meta: { title: '设备台账' },
+          meta: { title: "设备台账" },
         },
         {
-          path: 'audit-logs',
+          path: "audit-logs",
           component: AuditLogList,
-          meta: { title: '审计日志' },
+          meta: { title: "审计日志" },
         },
       ],
     },
     {
-      path: '/login',
+      path: "/login",
       component: Login,
       meta: { public: true },
     },
     {
-      path: '/scan/:id',
+      path: "/scan/:id",
       component: ScanDetail,
       meta: { public: true },
     },
     {
-      path: '/:pathMatch(.*)*',
-      redirect: '/devices',
+      path: "/:pathMatch(.*)*",
+      redirect: "/dashboard",
     },
   ],
-})
+});
 
 router.beforeEach((to) => {
-  const hasToken = Boolean(localStorage.getItem(TOKEN_KEY))
+  const hasToken = Boolean(localStorage.getItem(TOKEN_KEY));
 
-  if (to.path === '/login' && hasToken) {
-    return '/devices'
+  if (to.path === "/login" && hasToken) {
+    return "/dashboard";
   }
 
   if (to.meta.public) {
-    return true
+    return true;
   }
 
   if (!hasToken) {
-    return '/login'
+    return "/login";
   }
 
-  return true
-})
+  if (
+    to.path.startsWith("/audit-logs") &&
+    localStorage.getItem(ROLE_KEY) !== "ADMIN"
+  ) {
+    return "/dashboard";
+  }
+
+  return true;
+});

@@ -5,6 +5,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { DeviceModule } from './device/device.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -16,6 +17,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuditModule,
     HealthModule,
     DeviceModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],

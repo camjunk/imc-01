@@ -12,11 +12,17 @@ import {
   useMessage,
   type FormRules,
 } from 'naive-ui'
-import { apiClient, TOKEN_KEY } from '../api/client'
+import {
+  apiClient,
+  ROLE_KEY,
+  TOKEN_KEY,
+  type UserRole,
+} from '../api/client'
 import type { Result } from '../api/types'
 
 interface LoginData {
   accessToken: string
+  role: UserRole
 }
 
 const router = useRouter()
@@ -57,8 +63,9 @@ async function handleLogin() {
     }
 
     localStorage.setItem(TOKEN_KEY, result.data.accessToken)
+    localStorage.setItem(ROLE_KEY, result.data.role)
     message.success('登录成功')
-    await router.replace('/devices')
+    await router.replace('/dashboard')
   } catch (error) {
     if (axios.isAxiosError(error)) {
       const result = error.response?.data as Result<null> | undefined

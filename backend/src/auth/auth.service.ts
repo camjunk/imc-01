@@ -11,7 +11,9 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async login(input: LoginDto): Promise<{ accessToken: string }> {
+  async login(
+    input: LoginDto,
+  ): Promise<{ accessToken: string; role: 'ADMIN' | 'USER' }> {
     const user = await this.prisma.user.findUnique({
       where: { username: input.username },
     });
@@ -34,6 +36,6 @@ export class AuthService {
       role: user.role,
     });
 
-    return { accessToken };
+    return { accessToken, role: user.role };
   }
 }
