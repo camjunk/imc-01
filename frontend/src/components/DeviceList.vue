@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { h, onMounted, reactive, ref, watch } from 'vue'
+import { h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton,
   NCard,
   NDataTable,
+  NDescriptions,
+  NDescriptionsItem,
+  NDrawer,
+  NDrawerContent,
   NEmpty,
   NForm,
   NFormItem,
@@ -47,12 +51,22 @@ const qrModalVisible = ref(false)
 const qrLoading = ref(false)
 const qrImage = ref('')
 const qrDevice = ref<Device | null>(null)
+const detailDrawerVisible = ref(false)
+const detailDevice = ref<Device | null>(null)
+const updateLoading = ref(false)
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const searchName = ref('')
 const searchStatus = ref<string | null>(null)
 const formRef = ref<InstanceType<typeof NForm>>()
+const editFormRef = ref<InstanceType<typeof NForm>>()
+const mobileMedia = window.matchMedia('(max-width: 640px)')
+const isMobile = ref(mobileMedia.matches)
+
+function updateMobileState(event: MediaQueryListEvent) {
+  isMobile.value = event.matches
+}
 
 function readQueryValue(value: unknown): string {
   return Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '')
@@ -145,15 +159,31 @@ const columns: DataTableColumns<Device> = [
   {
     title: '操作',
     key: 'actions',
-    width: 100,
+    width: 170,
     render(row) {
       return h(
-        NButton,
+        NSpace,
+        { size: 6, wrap: false },
         {
-          size: 'small',
-          onClick: () => void openQrModal(row),
+          default: () => [
+            h(
+              NButton,
+              {
+                size: 'small',
+                onClick: () => openDetailDrawer(row),
+              },
+              { default: () => '详情' },
+            ),
+            h(
+              NButton,
+              {
+                size: 'small',
+                onClick: () => void openQrModal(row),
+              },
+              { default: () => '二维码' },
+            ),
+          ],
         },
-        { default: () => '二维码' },
       )
     },
   },
@@ -220,6 +250,32 @@ function handlePageSizeChange(nextPageSize: number) {
 
 function openModal() {
   modalVisible.value = true
+}
+
+const editForm = reactive({
+  name: '',
+  model: '',
+  status: 'ACTIVE' as DeviceStatus,
+})
+
+function openDetailDrawer(device: Device) {
+  detailDevice.value = device
+  editForm.name = device.name
+  editForm.model = device.model
+  editForm.status = device.status as DeviceStatus
+  detailDrawerVisible.value = true
+}
+
+function closeDetailDrawer() {
+  detailDrawerVisible.value = false
+}
+
+function resetDetailDrawer() {
+  detailDevice.value = null
+  editForm.name = ''
+  editForm.model = ''
+  editForm.status = 'ACTIVE'
+  updateLoading.value = false
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -303,6 +359,39 @@ async function submitCreate() {
   }
 }
 
+async function submitUpdate() {
+  if (!detailDevice.value) return
+
+  try {
+    await editFormRef.value?.validate()
+  } catch {
+    return
+  }
+
+  updateLoading.value = true
+  try {
+    const response = await apiClient.patch<Result<Device>>(
+      `/devices/${detailDevice.value.id}`,
+      {
+        name: editForm.name.trim(),
+        model: editForm.model.trim(),
+        status: editForm.status,
+      },
+    )
+    if (response.data.code !== 0) {
+      throw new Error(response.data.message)
+    }
+
+    message.success('设备更新成功')
+    detailDrawerVisible.value = false
+    await loadDevices()
+  } catch (error) {
+    message.error(getErrorMessage(error, '设备更新失败'))
+  } finally {
+    updateLoading.value = false
+  }
+}
+
 watch(
   () => route.query,
   () => {
@@ -314,6 +403,11 @@ watch(
 onMounted(() => {
   applyRouteQuery()
   void loadDevices()
+  mobileMedia.addEventListener('change', updateMobileState)
+})
+
+onUnmounted(() => {
+  mobileMedia.removeEventListener('change', updateMobileState)
 })
 </script>
 
@@ -433,5 +527,80 @@ onMounted(() => {
         </n-space>
       </template>
     </n-modal>
+    <n-drawer
+      v-model:show="detailDrawerVisible"
+      placement="right"
+      :width="isMobile ? '100%' : 400"
+      :mask-closable="!updateLoading"
+      @after-leave="resetDetailDrawer"
+    >
+      <n-drawer-content
+        title="设备详情"
+        :closable="!updateLoading"
+        :native-scrollbar="false"
+      >
+        <template v-if="detailDevice">
+          <n-descriptions
+            bordered
+            label-placement="left"
+            :column="1"
+            class="device-detail-descriptions"
+          >
+            <n-descriptions-item label="设备 ID">
+              {{ detailDevice.id }}
+            </n-descriptions-item>
+            <n-descriptions-item label="创建时间">
+              {{ new Date(detailDevice.createdAt).toLocaleString() }}
+            </n-descriptions-item>
+            <n-descriptions-item label="更新时间">
+              {{ new Date(detailDevice.updatedAt).toLocaleString() }}
+            </n-descriptions-item>
+          </n-descriptions>
+
+          <n-form
+            ref="editFormRef"
+            :model="editForm"
+            :rules="rules"
+            label-placement="top"
+            class="device-edit-form"
+          >
+            <n-form-item label="设备名称" path="name">
+              <n-input
+                v-model:value="editForm.name"
+                placeholder="请输入设备名称"
+              />
+            </n-form-item>
+            <n-form-item label="型号" path="model">
+              <n-input
+                v-model:value="editForm.model"
+                placeholder="请输入设备型号"
+              />
+            </n-form-item>
+            <n-form-item label="状态" path="status">
+              <n-select
+                v-model:value="editForm.status"
+                :options="statusOptions"
+              />
+            </n-form-item>
+          </n-form>
+        </template>
+
+        <template #footer>
+          <n-space justify="end">
+            <n-button :disabled="updateLoading" @click="closeDetailDrawer">
+              取消
+            </n-button>
+            <n-button
+              type="primary"
+              :loading="updateLoading"
+              :disabled="!detailDevice"
+              @click="submitUpdate"
+            >
+              保存
+            </n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </n-card>
 </template>

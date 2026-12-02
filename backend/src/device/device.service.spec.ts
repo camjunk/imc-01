@@ -145,6 +145,40 @@ describe('DeviceService', () => {
     });
   });
 
+  it('updates a device and returns the complete record', async () => {
+    const updatedDevice = {
+      id: 'device-1',
+      name: '更新后的服务器',
+      model: 'R750',
+      status: 'MAINTENANCE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const prisma = {
+      device: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'device-1' }),
+        update: vi.fn().mockResolvedValue(updatedDevice),
+      },
+    };
+    const service = new DeviceService(prisma as never);
+
+    await expect(
+      service.update('device-1', {
+        name: '更新后的服务器',
+        model: 'R750',
+        status: 'MAINTENANCE',
+      }),
+    ).resolves.toEqual(updatedDevice);
+    expect(prisma.device.update).toHaveBeenCalledWith({
+      where: { id: 'device-1' },
+      data: {
+        name: '更新后的服务器',
+        model: 'R750',
+        status: 'MAINTENANCE',
+      },
+    });
+  });
+
   it('returns a paged Device result with filters', async () => {
     const devices = [
       {

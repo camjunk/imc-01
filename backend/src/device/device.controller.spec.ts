@@ -91,6 +91,44 @@ describe('DeviceController', () => {
     });
   });
 
+  it('updates a device in a successful Result wrapper', async () => {
+    const device = {
+      id: 'device-1',
+      name: '核心交换机',
+      model: 'S6700',
+      status: 'MAINTENANCE',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const service = {
+      update: vi.fn().mockResolvedValue(device),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(
+      controller.update('device-1', {
+        model: 'S6700',
+        status: 'MAINTENANCE',
+      }),
+    ).resolves.toMatchObject({
+      code: 0,
+      message: 'success',
+      data: device,
+    });
+  });
+
+  it('rejects an empty update payload', async () => {
+    const service = {
+      update: vi.fn(),
+    };
+    const controller = new DeviceController(service as never);
+
+    await expect(controller.update('device-1', {})).rejects.toMatchObject({
+      status: HttpStatus.BAD_REQUEST,
+    });
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
   it('rejects an invalid Device status', async () => {
     const service = {
       create: vi.fn(),

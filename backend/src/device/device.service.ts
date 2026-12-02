@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateDeviceDto } from './create-device.dto.js';
 import type { QueryDeviceDto } from './query-device.dto.js';
+import type { UpdateDeviceDto } from './update-device.dto.js';
 import type { Prisma } from '@prisma/client';
 
 export interface DevicePage {
@@ -86,6 +87,15 @@ export class DeviceService {
         model: input.model,
         status: input.status,
       },
+    });
+  }
+
+  async update(id: string, input: UpdateDeviceDto): Promise<Device> {
+    await this.findById(id);
+
+    return this.prisma.device.update({
+      where: { id },
+      data: input,
     });
   }
 }

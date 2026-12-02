@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
@@ -42,12 +42,25 @@ describe('Authentication (e2e)', () => {
           findUnique: vi.fn().mockImplementation(({ where }) =>
             Promise.resolve(where.id === device.id ? device : null),
           ),
+          update: vi.fn().mockImplementation(({ data }) =>
+            Promise.resolve({
+              ...device,
+              ...data,
+              updatedAt: new Date(),
+            }),
+          ),
         },
       })
       .compile();
 
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+      }),
+    );
     await app.init();
   });
 
@@ -129,6 +142,59 @@ describe('Authentication (e2e)', () => {
       .expect(200);
 
     expect(response.body.data).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it('requires authentication to update a device', async () => {
+    await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}`)
+      .send({ name: '新名称' })
+      .expect(401);
+  });
+
+  it('validates and updates an authenticated device', async () => {
+    const loginResponse = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: '123456' })
+      .expect(201);
+    const authorization = `Bearer ${loginResponse.body.data.accessToken as string}`;
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}`)
+      .set('Authorization', authorization)
+      .send({})
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}`)
+      .set('Authorization', authorization)
+      .send({ status: 'INVALID' })
+      .expect(400);
+
+    const missingResponse = await request(app.getHttpServer())
+      .patch('/api/v1/devices/missing')
+      .set('Authorization', authorization)
+      .send({ name: '不存在的设备' })
+      .expect(404);
+
+    expect(missingResponse.body).toMatchObject({
+      code: 40401,
+      message: '设备不存在',
+    });
+
+    const response = await request(app.getHttpServer())
+      .patch(`/api/v1/devices/${device.id}`)
+      .set('Authorization', authorization)
+      .send({ name: '  汇聚交换机  ', status: 'MAINTENANCE' })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      code: 0,
+      data: {
+        id: device.id,
+        name: '汇聚交换机',
+        status: 'MAINTENANCE',
+      },
+    });
   });
 
   afterAll(async () => {

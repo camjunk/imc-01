@@ -85,6 +85,14 @@ body {
   object-fit: contain;
 }
 
+.device-detail-descriptions {
+  margin-bottom: 24px;
+}
+
+.device-edit-form {
+  padding-top: 8px;
+}
+
 .scan-page {
   min-height: 100vh;
   display: flex;

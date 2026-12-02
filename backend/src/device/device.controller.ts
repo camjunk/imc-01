@@ -5,6 +5,7 @@ import {
   HttpException,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import {
   type CreateDeviceDto,
 } from './create-device.dto.js';
 import { QueryDeviceDto } from './query-device.dto.js';
+import { UpdateDeviceDto } from './update-device.dto.js';
 
 @Controller('devices')
 export class DeviceController {
@@ -77,5 +79,29 @@ export class DeviceController {
       status,
     });
     return successResult(device);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() input: UpdateDeviceDto,
+  ): Promise<Result<Device>> {
+    if (
+      input.name === undefined
+      && input.model === undefined
+      && input.status === undefined
+    ) {
+      throw new HttpException(
+        {
+          code: 40001,
+          message: '至少提供一个要更新的设备字段',
+          data: null,
+          traceId: crypto.randomUUID(),
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    return successResult(await this.deviceService.update(id, input));
   }
 }
