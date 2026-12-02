@@ -44,12 +44,11 @@
 ## 建议技术路线
 
 ### 前端
-- Web：Vue 3 + Element Plus
+- Web：Vue 3 + Naive UI
 - H5 / 小程序：UniApp
 
 ### 后端
-- Java Spring Boot
-- 或 Node.js NestJS
+- Node.js NestJS
 
 ### 数据存储
 - MySQL 8.x
@@ -98,3 +97,28 @@
 - 后端工程初始化
 - Web 前端工程初始化
 - 小程序工程初始化
+
+## 本地最小骨架启动
+
+```bash
+# 启动 MySQL 8
+docker compose up -d mysql
+
+# 初始化并启动后端
+cd backend
+npm install
+npx prisma generate
+npm run start:dev
+
+# 新开终端启动前端
+cd frontend
+npm install
+npm run dev
+```
+
+- 前端地址：`http://localhost:5173`
+- 后端地址：`http://localhost:3000`
+- 健康检查：`http://localhost:3000/api/v1/health`
+- 数据库端口：`3307`
+
+后端可复制 `backend/.env.example` 为 `backend/.env`；示例账号仅用于本地开发。

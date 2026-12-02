@@ -1,0 +1,23 @@
+# imc-01 开发约定
+
+## 技术栈（锁定，勿改）
+- 后端：Node.js + NestJS + TypeScript
+- ORM：Prisma（或 TypeORM，二选一并锁定）
+- 前端：Vue 3 + Naive UI + TypeScript + Vite
+- 移动端：UniApp（微信小程序 + H5）
+- 存储：MySQL 8 / Redis / MinIO
+
+## UI 原则
+- 简洁、扁平、现代
+- 优先使用 Naive UI 原生主题变量，避免零散 CSS 覆盖
+- 不引入 Element Plus 或 Arco，保持组件库单一
+
+## 必读文档
+@docs/architecture.md
+@docs/db-schema-v1.sql
+@docs/api-draft.md
+
+## 编码规范
+- Controller 返回统一 Result<T> 包装
+- 所有查询必须考虑数据权限（机房/项目维度）
+- 审计日志字段：operator, action, target, timestamp, detail
