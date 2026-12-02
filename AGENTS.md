@@ -51,3 +51,7 @@
 ## 真机联调约定
 - 前端 Axios baseURL 必须使用环境变量或动态读取 `window.location.hostname`，绝对禁止硬编码 `localhost:3000`，否则真机扫码会无法请求后端。
 - 移动端扫码页路由为 `/scan/:id`，前端需配置 `meta: { public: true }` 放行，后端详情接口需加 `@Public()`。
+
+## 审计日志约定
+- 所有涉及数据的增删改接口，必须加上 `@Audit` 装饰器。
+- 审计日志结构包含 before（修改前）、after（修改后）和 request（原始请求体），不设物理外键。

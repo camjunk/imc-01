@@ -30,3 +30,18 @@ model Device {
 
   @@map("device")
 }
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  username  String
+  action    String
+  targetId  String
+  details   String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([username, createdAt])
+  @@map("audit_log")
+}

@@ -93,6 +93,15 @@ body {
   padding-top: 8px;
 }
 
+.audit-detail-content {
+  max-width: 480px;
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 .scan-page {
   min-height: 100vh;
   display: flex;

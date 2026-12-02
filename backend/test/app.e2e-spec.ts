@@ -21,6 +21,7 @@ describe('Authentication (e2e)', () => {
     updatedAt: new Date(),
   };
   const deletedDeviceIds = new Set<string>();
+  const auditLogs: Array<Record<string, unknown>> = [];
 
   beforeAll(async () => {
     password = await bcrypt.hash('123456', 4);
@@ -40,6 +41,14 @@ describe('Authentication (e2e)', () => {
           }),
         },
         device: {
+          create: vi.fn().mockImplementation(({ data }) =>
+            Promise.resolve({
+              id: 'created-device-1',
+              ...data,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            }),
+          ),
           findUnique: vi.fn().mockImplementation(({ where }) =>
             Promise.resolve(
               where.id === device.id && !deletedDeviceIds.has(where.id)
@@ -59,6 +68,26 @@ describe('Authentication (e2e)', () => {
             return Promise.resolve({ id: where.id });
           }),
         },
+        auditLog: {
+          create: vi.fn().mockImplementation(({ data }) => {
+            const log = {
+              id: `audit-${auditLogs.length + 1}`,
+              ...data,
+              createdAt: new Date(),
+            };
+            auditLogs.push(log);
+            return Promise.resolve(log);
+          }),
+          findMany: vi.fn().mockImplementation(() =>
+            Promise.resolve([...auditLogs].reverse()),
+          ),
+          count: vi.fn().mockImplementation(() =>
+            Promise.resolve(auditLogs.length),
+          ),
+        },
+        $transaction: vi.fn().mockImplementation((queries) =>
+          Promise.all(queries),
+        ),
       })
       .compile();
 
@@ -260,6 +289,64 @@ describe('Authentication (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/devices/${device.id}`)
       .expect(404);
+  });
+
+  it('records successful device mutations and protects audit queries', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/audit-logs')
+      .expect(401);
+
+    const loginResponse = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: '123456' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/api/v1/devices')
+      .set(
+        'Authorization',
+        `Bearer ${loginResponse.body.data.accessToken as string}`,
+      )
+      .send({
+        name: '审计测试设备',
+        model: 'AUDIT',
+        status: 'ACTIVE',
+      })
+      .expect(201);
+
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/audit-logs?page=1&pageSize=20')
+      .set(
+        'Authorization',
+        `Bearer ${loginResponse.body.data.accessToken as string}`,
+      )
+      .expect(200);
+
+    expect(response.body.data.list).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        action: 'CREATE',
+        username: 'admin',
+        targetId: 'created-device-1',
+      }),
+      expect.objectContaining({
+        action: 'UPDATE',
+        username: 'admin',
+        targetId: device.id,
+      }),
+      expect.objectContaining({
+        action: 'CHANGE_STATUS',
+        username: 'admin',
+        targetId: device.id,
+      }),
+      expect.objectContaining({
+        action: 'DELETE',
+        username: 'admin',
+        targetId: device.id,
+      }),
+    ]));
+    const updateLog = response.body.data.list.find(
+      (log: { action: string }) => log.action === 'UPDATE',
+    );
+    expect(() => JSON.parse(updateLog.details as string)).not.toThrow();
   });
 
   afterAll(async () => {

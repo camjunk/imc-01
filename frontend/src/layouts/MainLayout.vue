@@ -66,6 +66,13 @@ const menuOptions: MenuOption[] = [
     ),
   },
   {
+    label: '审计日志',
+    key: '/audit-logs',
+    icon: renderIcon(
+      'M6 2h8l5 5v15H5V3a1 1 0 0 1 1-1Zm2 2v16h9V8h-4V4H8Zm2 7h5v2h-5v-2Zm0 4h5v2h-5v-2Z',
+    ),
+  },
+  {
     label: '系统设置',
     key: '/settings',
     disabled: true,
@@ -75,9 +82,11 @@ const menuOptions: MenuOption[] = [
   },
 ]
 
-const activeKey = computed(() =>
-  route.path.startsWith('/devices') ? '/devices' : route.path,
-)
+const activeKey = computed(() => {
+  if (route.path.startsWith('/devices')) return '/devices'
+  if (route.path.startsWith('/audit-logs')) return '/audit-logs'
+  return route.path
+})
 const pageTitle = computed(() =>
   typeof route.meta.title === 'string' ? route.meta.title : '机房设备管理',
 )
@@ -91,8 +100,8 @@ const dropdownOptions = [
 ]
 
 function handleMenuSelect(key: string) {
-  if (key === '/devices' && route.path !== '/devices') {
-    void router.push('/devices')
+  if (key.startsWith('/') && route.path !== key) {
+    void router.push(key)
   }
 }
 

@@ -21,6 +21,7 @@ import {
 import { QueryDeviceDto } from './query-device.dto.js';
 import { UpdateDeviceDto } from './update-device.dto.js';
 import { UpdateDeviceStatusDto } from './update-device-status.dto.js';
+import { Audit } from '../audit/audit.decorator.js';
 
 @Controller('devices')
 export class DeviceController {
@@ -46,6 +47,7 @@ export class DeviceController {
   }
 
   @Post()
+  @Audit('CREATE')
   async create(@Body() input: CreateDeviceDto): Promise<Result<Device>> {
     const name = input?.name?.trim();
     const model = input?.model?.trim();
@@ -84,6 +86,7 @@ export class DeviceController {
   }
 
   @Patch(':id')
+  @Audit('UPDATE')
   async update(
     @Param('id') id: string,
     @Body() input: UpdateDeviceDto,
@@ -108,6 +111,7 @@ export class DeviceController {
   }
 
   @Patch(':id/status')
+  @Audit('CHANGE_STATUS')
   async updateStatus(
     @Param('id') id: string,
     @Body() input: UpdateDeviceStatusDto,
@@ -118,6 +122,7 @@ export class DeviceController {
   }
 
   @Delete(':id')
+  @Audit('DELETE')
   async remove(@Param('id') id: string): Promise<Result<{ id: string }>> {
     return successResult(await this.deviceService.remove(id), '设备删除成功');
   }

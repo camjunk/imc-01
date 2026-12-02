@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { TOKEN_KEY } from '../api/client'
 import DeviceList from '../components/DeviceList.vue'
 import MainLayout from '../layouts/MainLayout.vue'
+import AuditLogList from '../views/AuditLogList.vue'
 import Login from '../views/Login.vue'
 import ScanDetail from '../views/ScanDetail.vue'
 
@@ -20,6 +21,11 @@ export const router = createRouter({
           path: 'devices',
           component: DeviceList,
           meta: { title: '设备台账' },
+        },
+        {
+          path: 'audit-logs',
+          component: AuditLogList,
+          meta: { title: '审计日志' },
         },
       ],
     },
