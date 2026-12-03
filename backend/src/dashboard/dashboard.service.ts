@@ -1,4 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import type { AuthUser } from '../auth/auth.types.js';
+import {
+  buildDeviceScopeWhere,
+  resolveDeviceScope,
+} from '../device/device-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface DashboardStats {
@@ -12,11 +17,15 @@ export interface DashboardStats {
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStats(): Promise<DashboardStats> {
+  async getStats(user: AuthUser): Promise<DashboardStats> {
+    const scope = await resolveDeviceScope(this.prisma, user);
+    const where = buildDeviceScopeWhere(scope);
+
     const [total, statusGroups] = await this.prisma.$transaction([
-      this.prisma.device.count(),
+      this.prisma.device.count({ where }),
       this.prisma.device.groupBy({
         by: ['status'],
+        where,
         _count: { _all: true },
       }),
     ]);

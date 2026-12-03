@@ -13,23 +13,39 @@ enum UserRole {
 }
 
 model User {
-  id       String   @id @default(uuid())
-  username String   @unique
-  password String
-  role     UserRole @default(USER)
+  id           String   @id @default(uuid())
+  username     String   @unique
+  password     String
+  role         UserRole @default(USER)
+  // 数据权限：允许访问的机房/项目，逗号分隔；为空表示不限制（ADMIN 始终不限制）
+  machineRooms String?  @db.VarChar(1000)
+  projects     String?  @db.VarChar(1000)
 
   @@map("user")
 }
 
 model Device {
-  id        String   @id @default(uuid())
-  name      String
-  model     String
-  status    String
-  imageUrl  String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(uuid())
+  assetNo     String?  @unique @db.VarChar(64)
+  name        String
+  model       String
+  serialNo    String?  @db.VarChar(128)
+  category    String?  @db.VarChar(64)
+  machineRoom String?  @db.VarChar(64)
+  cabinet     String?  @db.VarChar(64)
+  uPosition   String?  @db.VarChar(32)
+  project     String?  @db.VarChar(128)
+  contractNo  String?  @db.VarChar(64)
+  supplier    String?  @db.VarChar(128)
+  owner       String?  @db.VarChar(64)
+  remark      String?  @db.VarChar(1000)
+  status      String
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
+  @@index([machineRoom])
+  @@index([project])
   @@map("device")
 }
 

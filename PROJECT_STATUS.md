@@ -3,6 +3,8 @@
 > 面向 AI Agent 的代码交接说明。内容以仓库实际代码为准，不是需求设想。
 > 项目：**IMC-01 数据中心机房设备管理系统**（Web 管理后台 + 扫码查看）。
 > 仓库中不存在 Navidrome / 音频播放器 / React / TailwindCSS。
+> 最后更新：2026-12-03（P0 设备字段扩展 + 数据权限）。
+> **功能验证约定**：每完成一个功能，交付时必须说明验证方法（自动化：命令+预期结果；手动：前置条件/操作步骤/预期结果），详见 AGENTS.md「功能验证约定」；P0 已完成项的验证方法见第 3 节。
 
 ---
 
@@ -82,31 +84,48 @@
 
 ### 设备台账 (Device CRUD)
 
-已实现分页、名称模糊搜索、状态筛选、新增、编辑、删除、上下线、详情抽屉、图片上传、URL query 状态同步。
+已实现分页、名称/资产编号/机房/项目模糊搜索、状态筛选、新增、编辑、删除、上下线、详情抽屉、图片上传、URL query 状态同步。设备已扩展资产属性字段，列表与表单均已接入。
 
 - 后端
-  - `backend/src/device/device.controller.ts` — 全部设备接口
-  - `backend/src/device/device.service.ts` — 查询/CRUD/二维码/更新图片
-  - `backend/src/device/create-device.dto.ts` — `CreateDeviceDto` + `DeviceStatus` + `DEVICE_STATUSES`
-  - `backend/src/device/update-device.dto.ts`
+  - `backend/src/device/device.controller.ts` — 全部设备接口，列表注入 `@CurrentUser()` 做数据权限
+  - `backend/src/device/device.service.ts` — 查询/CRUD/二维码/更新图片，查询自动叠加数据权限
+  - `backend/src/device/device-fields.ts` — 扩展字段清单、最大长度、`pickDeviceTextFields()` 归一化
+  - `backend/src/device/device-scope.ts` — 数据权限解析与 Prisma where 构造
+  - `backend/src/device/create-device.dto.ts` — `CreateDeviceDto`（class-validator）+ `DeviceStatus` + `DEVICE_STATUSES`
+  - `backend/src/device/update-device.dto.ts` — 全部可更新字段
   - `backend/src/device/update-device-status.dto.ts`
-  - `backend/src/device/query-device.dto.ts` — `page` / `pageSize` / `name` / `status`
+  - `backend/src/device/query-device.dto.ts` — `page` / `pageSize` / `name` / `status` / `assetNo` / `machineRoom` / `project`
   - `backend/src/storage/storage.service.ts` — MinIO 上传
   - `backend/src/storage/storage.module.ts`
 - 前端
   - `frontend/src/components/DeviceList.vue` — 台账页面全部逻辑（表格、搜索、弹窗、抽屉、二维码、上传）
   - `frontend/src/api/client.ts` — axios 实例
   - `frontend/src/api/types.ts` — `Result<T>`
-  - `frontend/src/style.css` — 设备抽屉/图片样式
+  - `frontend/src/style.css` — 设备表单弹窗滚动、抽屉/图片样式
 - 数据模型：`backend/prisma/schema.prisma` → `Device`
+- 扩展字段（均可空）：`assetNo`（资产编号，**唯一**）、`serialNo`、`category`、`machineRoom`、`cabinet`、`uPosition`、`project`、`contractNo`、`supplier`、`owner`、`remark`
+- 查询行为：`name` / `assetNo` / `machineRoom` / `project` 为包含匹配，`status` 为等值匹配
+- 唯一性冲突：重复 `assetNo` 返回 `400 / code 40001 / 资产编号已存在`
 - 状态值：`ACTIVE` / `MAINTENANCE` / `OFFLINE`
+- 测试：`device.service.spec.ts`、`device.controller.spec.ts`、`device-scope.spec.ts`、`test/app.e2e-spec.ts`
+
+### 数据权限 (Data Scope)
+
+已实现按**机房 / 项目**维度的数据过滤，列表与仪表盘统计共用同一套范围规则。
+
+- `User.machineRooms` / `User.projects`：逗号分隔的授权范围（`String?`，支持中英文逗号/分号），seed 账号默认为 `null`。
+- `ADMIN`：不受限，且不额外查库。
+- `USER`：按当前登录用户 id 实时读取权限字段，**旧 Token 修改权限后立即生效**，无需重新登录。
+- 规则：`ADMIN` 不受限；用户记录不存在 → 拒绝全部；两个范围都为空 → 不受限（兼容历史账号）；否则按已配置维度生成 `OR` 条件（机房命中或项目命中）。
+- 生效接口：`GET /devices`、`GET /dashboard/stats`。
+- 尚未提供用户管理界面，当前需直接修改数据库/Prisma Studio 配置范围；用户 CRUD 属后续 P0。
 
 ### 仪表盘 (Dashboard)
 
-- `backend/src/dashboard/dashboard.controller.ts` — `GET /dashboard/stats`
-- `backend/src/dashboard/dashboard.service.ts` — `count` + `groupBy`
+- `backend/src/dashboard/dashboard.controller.ts` — `GET /dashboard/stats`，注入 `@CurrentUser()`
+- `backend/src/dashboard/dashboard.service.ts` — `count` + `groupBy`，统计范围与设备列表一致
 - `frontend/src/views/Dashboard.vue` — 4 张统计卡 + ECharts 环形饼图
-- 需要登录，非公开接口。
+- 需要登录，非公开接口；USER 只能统计其授权范围内的设备。
 
 ### 移动端扫码 (Scan)
 
@@ -114,7 +133,7 @@
 
 - `backend/src/device/device.service.ts` → `generateQrCode()`，内容为 `${FRONTEND_URL}/scan/{deviceId}`
 - `backend/src/device/device.controller.ts` → `GET /devices/:id` 标记 `@Public()`；`GET /devices/:id/qrcode` 需登录
-- `frontend/src/views/ScanDetail.vue` — 公开扫码页，使用 `publicApiClient`
+- `frontend/src/views/ScanDetail.vue` — 公开扫码页，使用 `publicApiClient`；已展示资产编号、SN、分类、机房、机柜、U 位、项目、负责人、备注
 - `frontend/src/router/index.ts` — `/scan/:id` 配置 `meta: { public: true }`
 - `frontend/src/style.css` — `.scan-page` / `.scan-card` / 640px 断点
 
@@ -140,8 +159,10 @@
 - `backend/src/main.ts` — `/api/v1`、ValidationPipe、CORS、端口
 - `backend/src/app.module.ts` — 模块聚合
 - `backend/src/common/result.ts` — `Result<T>` / `successResult`
+- `backend/src/common/validation-pipe.ts` — 全局 ValidationPipe 工厂（统一 40001 错误包装）
+- `backend/src/auth/current-user.decorator.ts` — `@CurrentUser()` 读取 `request.user`
 - `backend/src/prisma/prisma.service.ts` — Prisma 生命周期
-- `backend/src/health/health.controller.ts` — `GET /health` 执行 `SELECT 1`
+- `backend/src/health/health.controller.ts` — `GET /health`（`@Public()`）执行 `SELECT 1`
 - `backend/prisma/schema.prisma` — 唯一表结构来源
 - `backend/prisma/seed.js` — 初始化 `admin` / `user`，密码 `123456`
 - `docker-compose.yml` — MySQL + MinIO
@@ -165,19 +186,29 @@
 | DELETE | `/api/v1/devices/:id` | ADMIN |
 | GET | `/api/v1/audit-logs` | ADMIN |
 
+> 数据权限：`GET /devices` 与 `GET /dashboard/stats` 会按当前用户 `machineRooms` / `projects` 过滤；ADMIN 不受限。
+> `GET /devices` 可选查询参数：`page`、`pageSize`、`name`、`status`、`assetNo`、`machineRoom`、`project`。
+> 写接口 `POST /devices`、`PATCH /devices/:id` 支持全部扩展字段；重复 `assetNo` 返回 40001。
+
 ---
 
 ## 3. 未实现 / 待开发模块 (Roadmap)
 
-### P0 — 骨架直接缺口
+### P0 — 已完成（2026-12-03）
+
+- **设备字段扩展**：已新增资产编号（唯一）、SN、分类、机房、机柜、U 位、项目、合同号、供应商、负责人、备注；表单、列表、详情、扫码页、审计 request 均已接入。
+- **数据权限**：已支持按机房/项目过滤设备列表与仪表盘；ADMIN 不受限，USER 权限实时生效。验证方式：赋权前可见 A+B，赋权后旧 Token 仅可见 A，仪表盘 total 同步为 1。
+- 自动化验证：后端 `npm run build` / `npm run lint` 通过，单元测试 55/55、e2e 16/16；前端 `npm run build` 通过。
+- 手动验证（设备字段扩展）：admin/123456 登录后新增/编辑设备填 11 个扩展字段，保存后回显正常；列表新列与搜索可用；重复 assetNo 返回 `40001 资产编号已存在`；扫码页 `/scan/{deviceId}` 展示新字段；审计日志 request 含新字段。
+- 手动验证（数据权限）：用 Prisma 脚本把 `user` 账号的 `machineRooms` 设为某机房 → user/123456 旧 Token 下设备列表与仪表盘仅见范围内数据；ADMIN 不受限；置回 `null` 恢复。
+
+### P0 — 待开发
 
 - **系统设置页面**：侧边栏菜单已存在但 `disabled: true`（`MainLayout.vue`），无路由与页面。
-- **用户管理 / 角色管理**：只有 seed 生成的 `admin` / `user`，无用户 CRUD、改密、角色分配界面。
-- **数据权限**：`Device` 无机房/项目字段；`AGENTS.md` 要求按机房/项目维度过滤，当前所有登录用户看到同一份数据。
-- **设备字段扩展**：资产编号、SN、分类、机房、机柜、U 位、项目、合同、供应商、负责人、备注等。
+- **用户管理 / 角色管理**：只有 seed 生成的 `admin` / `user`，无用户 CRUD、改密、角色分配界面；数据权限范围目前无 UI，需直接改库。
 - **设备导入 / 导出**：Excel 导入导出未实现。
 - **移动端工程**：UniApp（H5 + 微信小程序）目录尚不存在。
-- **前端移动端适配**：仅设备抽屉宽度和扫码页有 640px 处理；侧边栏不会自动折叠，表格未卡片化。
+- **前端移动端适配**：仅设备抽屉/表单和扫码页有 640px 处理；侧边栏不会自动折叠，表格未卡片化。
 
 ### P1 — 一期业务模块
 
@@ -209,6 +240,7 @@
 1. **真机扫码必须用局域网 IP**
    - `FRONTEND_URL` 决定二维码内容，默认 `http://localhost:5173`，手机扫码会指向手机自身。
    - 改为 `http://<电脑局域网IP>:5173`，同时把 `FRONTEND_ORIGIN` 改成同一地址以通过 CORS。
+   - 手机打不开页面时先查网络面：确认手机 Wi-Fi 与本机同网段（本机为 `172.20.10.0/28`，IP 需落在 `.1~.14`）、同 Wi-Fi、非蜂窝；路由器「AP 隔离/客户端隔离」会直接拦掉。排查方法：`ss -tan` 看有无手机 IP 连接、`ip neigh` 看 ARP 表有无手机，两者皆无即包没到本机，属手机侧网络问题而非服务端。
 2. **`MINIO_PUBLIC_URL` 也必须是局域网 IP**
    否则手机能拿到图片 URL 但加载失败（`127.0.0.1:9000` 只在本机有效）。
 3. **前端必须监听 0.0.0.0**
@@ -246,8 +278,8 @@
     如 `import { DeviceService } from './device.service.js'`。
 14. **`@Audit` 接口必须同时有 `JwtAuthGuard`**
     拦截器依赖 `request.user`，否则抛 `50001`。
-15. **`AuditInterceptor.pickRequestFields` 只保留 `name/model/status`**
-    图片上传等接口的 `request` 会是 `{}`；扩展时注意脱敏。
+15. **`AuditInterceptor.pickRequestFields` 使用 `DEVICE_MUTABLE_FIELDS`**
+    设备写请求会记录全部扩展字段；图片上传等非设备接口的 `request` 仍为 `{}`。新增敏感字段时注意脱敏。
 16. **状态值三处重复，必须同步改**
     后端 `DEVICE_STATUSES`、前端 `DeviceStatus/statusOptions`、仪表盘 `statusColors`。
 17. **`DeviceService.findAll()` 是死代码**
@@ -267,7 +299,11 @@
 22. **`index.html` 的 `lang="en"`**
     内容为中文，建议改 `zh-CN`。
 23. **当前工作区有未提交改动**
-    `backend/src/storage/` 为新增未跟踪目录，`device/*`、`client.ts`、`style.css`、`schema.prisma`、`docker-compose.yml` 有修改；提交前先确认归属。
+    P0 ①+② 相关改动尚未提交：`schema.prisma`、`device/*`、`dashboard/*`、`audit.interceptor.ts`、`health.controller.ts`、`test/app.e2e-spec.ts`、`DeviceList.vue`、`ScanDetail.vue`、`style.css` 等；新增 `device-scope.ts`、`device-fields.ts`、`current-user.decorator.ts`、`validation-pipe.ts`。`AGENTS.md` 首行由用户添加，勿动。提交前确认归属。
+24. **DTO 必须值导入，不能 `import type`**
+    `@Body() input: CreateDeviceDto` 的类若用 `import type` 引入，`design:paramtypes` 会退化为 `Object/Function`，ValidationPipe 不转换、不校验，字段还可能被 whitelist 丢弃。本轮曾因此导致创建接口报“设备名称和型号不能为空”。
+25. **`assetNo` 唯一冲突用 P2002 映射**
+    `DeviceService` 捕获 Prisma `P2002` → `400 / 40001 / 资产编号已存在`；新增唯一字段时沿用该模式。
 
 ---
 

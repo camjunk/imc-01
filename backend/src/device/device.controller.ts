@@ -16,9 +16,12 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { successResult, type Result } from '../common/result.js';
 import { Public } from '../auth/public.decorator.js';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import type { AuthUser } from '../auth/auth.types.js';
 import { DeviceService } from './device.service.js';
 import type { Device } from '@prisma/client';
-import { DEVICE_STATUSES, type CreateDeviceDto } from './create-device.dto.js';
+import { CreateDeviceDto, DEVICE_STATUSES } from './create-device.dto.js';
+import { DEVICE_MUTABLE_FIELDS } from './device-fields.js';
 import { QueryDeviceDto } from './query-device.dto.js';
 import { UpdateDeviceDto } from './update-device.dto.js';
 import { UpdateDeviceStatusDto } from './update-device-status.dto.js';
@@ -57,8 +60,9 @@ export class DeviceController {
   @Get()
   async findAll(
     @Query() query: QueryDeviceDto,
+    @CurrentUser() user: AuthUser,
   ): Promise<Result<{ list: Device[]; total: number }>> {
-    const page = await this.deviceService.findPage(query);
+    const page = await this.deviceService.findPage(query, user);
     return successResult(page);
   }
 
@@ -95,11 +99,7 @@ export class DeviceController {
       );
     }
 
-    const device = await this.deviceService.create({
-      name,
-      model,
-      status,
-    });
+    const device = await this.deviceService.create(input);
     return successResult(device);
   }
 
@@ -162,9 +162,7 @@ export class DeviceController {
     @Body() input: UpdateDeviceDto,
   ): Promise<Result<Device>> {
     if (
-      input.name === undefined &&
-      input.model === undefined &&
-      input.status === undefined
+      !DEVICE_MUTABLE_FIELDS.some((field) => input[field] !== undefined)
     ) {
       throw new HttpException(
         {

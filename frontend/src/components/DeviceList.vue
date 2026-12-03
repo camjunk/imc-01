@@ -20,7 +20,8 @@ import {
   NDrawerContent,
   NEmpty,
   NForm,
-  NFormItem,
+  NFormItemGi,
+  NGrid,
   NImage,
   NInput,
   NModal,
@@ -43,15 +44,62 @@ import type { Result } from '../api/types'
 
 interface Device {
   id: string
+  assetNo?: string | null
   name: string
   model: string
+  serialNo?: string | null
+  category?: string | null
+  machineRoom?: string | null
+  cabinet?: string | null
+  uPosition?: string | null
+  project?: string | null
+  contractNo?: string | null
+  supplier?: string | null
+  owner?: string | null
+  remark?: string | null
   status: string
   imageUrl?: string | null
   createdAt: string
   updatedAt: string
 }
 
+interface DeviceForm {
+  assetNo: string
+  name: string
+  model: string
+  serialNo: string
+  category: string
+  machineRoom: string
+  cabinet: string
+  uPosition: string
+  project: string
+  contractNo: string
+  supplier: string
+  owner: string
+  remark: string
+  status: DeviceStatus
+}
+
 type DeviceStatus = 'ACTIVE' | 'MAINTENANCE' | 'OFFLINE'
+
+function emptyDeviceForm(): DeviceForm {
+  return {
+    assetNo: '',
+    name: '',
+    model: '',
+    serialNo: '',
+    category: '',
+    machineRoom: '',
+    cabinet: '',
+    uPosition: '',
+    project: '',
+    contractNo: '',
+    supplier: '',
+    owner: '',
+    remark: '',
+    status: 'ACTIVE',
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -76,6 +124,8 @@ const pageSize = ref(10)
 const total = ref(0)
 const searchName = ref('')
 const searchStatus = ref<string | null>(null)
+const searchMachineRoom = ref('')
+const searchProject = ref('')
 const formRef = ref<InstanceType<typeof NForm>>()
 const editFormRef = ref<InstanceType<typeof NForm>>()
 const mobileMedia = window.matchMedia('(max-width: 640px)')
@@ -108,6 +158,8 @@ function applyRouteQuery() {
   searchStatus.value = ['ACTIVE', 'MAINTENANCE', 'OFFLINE'].includes(routeStatus)
     ? routeStatus
     : null
+  searchMachineRoom.value = readQueryValue(route.query.machineRoom)
+  searchProject.value = readQueryValue(route.query.project)
 }
 
 async function syncUrl() {
@@ -116,6 +168,10 @@ async function syncUrl() {
   query.pageSize = String(pageSize.value)
   if (searchName.value.trim()) query.name = searchName.value.trim()
   if (searchStatus.value) query.status = searchStatus.value
+  if (searchMachineRoom.value.trim()) {
+    query.machineRoom = searchMachineRoom.value.trim()
+  }
+  if (searchProject.value.trim()) query.project = searchProject.value.trim()
 
   await router.replace({
     path: route.path,
@@ -123,11 +179,7 @@ async function syncUrl() {
   })
 }
 
-const form = reactive({
-  name: '',
-  model: '',
-  status: 'ACTIVE' as DeviceStatus,
-})
+const form = reactive(emptyDeviceForm())
 
 const statusOptions = [
   { label: 'ACTIVE', value: 'ACTIVE' },
@@ -156,11 +208,25 @@ const rules: FormRules = {
 }
 
 const columns: DataTableColumns<Device> = [
-  { title: '设备名称', key: 'name' },
-  { title: '型号', key: 'model' },
+  {
+    title: '资产编号',
+    key: 'assetNo',
+    width: 140,
+    render(row) {
+      return row.assetNo || '-'
+    },
+  },
+  {
+    title: '设备名称',
+    key: 'name',
+    width: 160,
+    ellipsis: { tooltip: true },
+  },
+  { title: '型号', key: 'model', width: 120 },
   {
     title: '状态',
     key: 'status',
+    width: 100,
     render(row) {
       const type = row.status === 'ACTIVE'
         ? 'success'
@@ -171,8 +237,50 @@ const columns: DataTableColumns<Device> = [
     },
   },
   {
+    title: '机房',
+    key: 'machineRoom',
+    width: 120,
+    render(row) {
+      return row.machineRoom || '-'
+    },
+  },
+  {
+    title: '机柜',
+    key: 'cabinet',
+    width: 100,
+    render(row) {
+      return row.cabinet || '-'
+    },
+  },
+  {
+    title: 'U 位',
+    key: 'uPosition',
+    width: 90,
+    render(row) {
+      return row.uPosition || '-'
+    },
+  },
+  {
+    title: '项目',
+    key: 'project',
+    width: 140,
+    ellipsis: { tooltip: true },
+    render(row) {
+      return row.project || '-'
+    },
+  },
+  {
+    title: '负责人',
+    key: 'owner',
+    width: 100,
+    render(row) {
+      return row.owner || '-'
+    },
+  },
+  {
     title: '创建时间',
     key: 'createdAt',
+    width: 180,
     render(row) {
       return new Date(row.createdAt).toLocaleString()
     },
@@ -181,6 +289,7 @@ const columns: DataTableColumns<Device> = [
     title: '操作',
     key: 'actions',
     width: 300,
+    fixed: 'right',
     render(row) {
       const actions = [
         h(
@@ -269,6 +378,12 @@ async function loadDevices() {
     if (searchStatus.value) {
       params.set('status', searchStatus.value)
     }
+    if (searchMachineRoom.value.trim()) {
+      params.set('machineRoom', searchMachineRoom.value.trim())
+    }
+    if (searchProject.value.trim()) {
+      params.set('project', searchProject.value.trim())
+    }
 
     const response = await apiClient.get<Result<{ list: Device[]; total: number }>>(
       '/devices',
@@ -297,6 +412,8 @@ function queryDevices() {
 function resetSearch() {
   searchName.value = ''
   searchStatus.value = null
+  searchMachineRoom.value = ''
+  searchProject.value = ''
   page.value = 1
   pageSize.value = 10
   void router.replace({ path: route.path, query: {} })
@@ -387,17 +504,47 @@ async function deleteDevice(device: Device) {
   }
 }
 
-const editForm = reactive({
-  name: '',
-  model: '',
-  status: 'ACTIVE' as DeviceStatus,
-})
+const editForm = reactive(emptyDeviceForm())
+
+function applyDeviceToEditForm(device: Device) {
+  editForm.assetNo = device.assetNo ?? ''
+  editForm.name = device.name
+  editForm.model = device.model
+  editForm.serialNo = device.serialNo ?? ''
+  editForm.category = device.category ?? ''
+  editForm.machineRoom = device.machineRoom ?? ''
+  editForm.cabinet = device.cabinet ?? ''
+  editForm.uPosition = device.uPosition ?? ''
+  editForm.project = device.project ?? ''
+  editForm.contractNo = device.contractNo ?? ''
+  editForm.supplier = device.supplier ?? ''
+  editForm.owner = device.owner ?? ''
+  editForm.remark = device.remark ?? ''
+  editForm.status = device.status as DeviceStatus
+}
+
+function buildDevicePayload(source: DeviceForm) {
+  return {
+    assetNo: source.assetNo.trim(),
+    name: source.name.trim(),
+    model: source.model.trim(),
+    serialNo: source.serialNo.trim(),
+    category: source.category.trim(),
+    machineRoom: source.machineRoom.trim(),
+    cabinet: source.cabinet.trim(),
+    uPosition: source.uPosition.trim(),
+    project: source.project.trim(),
+    contractNo: source.contractNo.trim(),
+    supplier: source.supplier.trim(),
+    owner: source.owner.trim(),
+    remark: source.remark.trim(),
+    status: source.status,
+  }
+}
 
 function openDetailDrawer(device: Device) {
   detailDevice.value = device
-  editForm.name = device.name
-  editForm.model = device.model
-  editForm.status = device.status as DeviceStatus
+  applyDeviceToEditForm(device)
   detailDrawerVisible.value = true
 }
 
@@ -407,9 +554,7 @@ function closeDetailDrawer() {
 
 function resetDetailDrawer() {
   detailDevice.value = null
-  editForm.name = ''
-  editForm.model = ''
-  editForm.status = 'ACTIVE'
+  Object.assign(editForm, emptyDeviceForm())
   updateLoading.value = false
   imageUploadLoading.value = false
 }
@@ -511,9 +656,7 @@ async function uploadDeviceImage(options: UploadCustomRequestOptions) {
     }
 
     detailDevice.value = response.data.data
-    editForm.name = response.data.data.name
-    editForm.model = response.data.data.model
-    editForm.status = response.data.data.status as DeviceStatus
+    applyDeviceToEditForm(response.data.data)
     message.success('设备图片上传成功')
     await loadDevices()
     options.onProgress({ percent: 100 })
@@ -529,9 +672,7 @@ async function uploadDeviceImage(options: UploadCustomRequestOptions) {
 }
 
 function resetForm() {
-  form.name = ''
-  form.model = ''
-  form.status = 'ACTIVE'
+  Object.assign(form, emptyDeviceForm())
 }
 
 async function submitCreate() {
@@ -546,11 +687,10 @@ async function submitCreate() {
 
   submitting.value = true
   try {
-    const response = await apiClient.post<Result<Device>>('/devices', {
-      name: form.name.trim(),
-      model: form.model.trim(),
-      status: form.status,
-    })
+    const response = await apiClient.post<Result<Device>>(
+      '/devices',
+      buildDevicePayload(form),
+    )
     const result = response.data
 
     if (result.code !== 0) {
@@ -586,11 +726,7 @@ async function submitUpdate() {
   try {
     const response = await apiClient.patch<Result<Device>>(
       `/devices/${detailDevice.value.id}`,
-      {
-        name: editForm.name.trim(),
-        model: editForm.model.trim(),
-        status: editForm.status,
-      },
+      buildDevicePayload(editForm),
     )
     if (response.data.code !== 0) {
       throw new Error(response.data.message)
@@ -636,19 +772,31 @@ onUnmounted(() => {
     </template>
 
     <n-space vertical>
-      <n-space align="center">
+      <n-space align="center" wrap>
         <n-input
           v-model:value="searchName"
           placeholder="搜索设备名称"
           clearable
-          style="width: 240px"
+          style="width: 200px"
         />
         <n-select
           v-model:value="searchStatus"
           :options="searchStatusOptions"
           clearable
           placeholder="筛选状态"
-          style="width: 180px"
+          style="width: 140px"
+        />
+        <n-input
+          v-model:value="searchMachineRoom"
+          placeholder="筛选机房"
+          clearable
+          style="width: 160px"
+        />
+        <n-input
+          v-model:value="searchProject"
+          placeholder="筛选项目"
+          clearable
+          style="width: 160px"
         />
         <n-button type="primary" @click="queryDevices">查询</n-button>
         <n-button @click="resetSearch">重置</n-button>
@@ -661,6 +809,7 @@ onUnmounted(() => {
           :columns="columns"
           :data="devices"
           :bordered="false"
+          :scroll-x="1500"
         />
         <n-empty v-else description="暂无设备数据" />
       </n-spin>
@@ -680,7 +829,8 @@ onUnmounted(() => {
       preset="card"
       title="新增设备"
       :mask-closable="false"
-      style="max-width: 520px"
+      class="device-form-modal"
+      style="max-width: 760px"
     >
       <n-form
         ref="formRef"
@@ -688,15 +838,101 @@ onUnmounted(() => {
         :rules="rules"
         label-placement="top"
       >
-        <n-form-item label="设备名称" path="name">
-          <n-input v-model:value="form.name" placeholder="请输入设备名称" />
-        </n-form-item>
-        <n-form-item label="型号" path="model">
-          <n-input v-model:value="form.model" placeholder="请输入设备型号" />
-        </n-form-item>
-        <n-form-item label="状态" path="status">
-          <n-select v-model:value="form.status" :options="statusOptions" />
-        </n-form-item>
+        <n-grid :cols="isMobile ? 1 : 2" :x-gap="16">
+          <n-form-item-gi label="设备名称" path="name">
+            <n-input v-model:value="form.name" placeholder="请输入设备名称" />
+          </n-form-item-gi>
+          <n-form-item-gi label="型号" path="model">
+            <n-input v-model:value="form.model" placeholder="请输入设备型号" />
+          </n-form-item-gi>
+          <n-form-item-gi label="资产编号" path="assetNo">
+            <n-input
+              v-model:value="form.assetNo"
+              placeholder="选填，全局唯一"
+              :maxlength="64"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="状态" path="status">
+            <n-select v-model:value="form.status" :options="statusOptions" />
+          </n-form-item-gi>
+          <n-form-item-gi label="SN" path="serialNo">
+            <n-input
+              v-model:value="form.serialNo"
+              placeholder="选填"
+              :maxlength="128"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="分类" path="category">
+            <n-input
+              v-model:value="form.category"
+              placeholder="选填"
+              :maxlength="64"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="机房" path="machineRoom">
+            <n-input
+              v-model:value="form.machineRoom"
+              placeholder="选填，如 A机房"
+              :maxlength="64"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="机柜" path="cabinet">
+            <n-input
+              v-model:value="form.cabinet"
+              placeholder="选填，如 A01"
+              :maxlength="64"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="U 位" path="uPosition">
+            <n-input
+              v-model:value="form.uPosition"
+              placeholder="选填，如 U12-U14"
+              :maxlength="32"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="项目" path="project">
+            <n-input
+              v-model:value="form.project"
+              placeholder="选填"
+              :maxlength="128"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="合同号" path="contractNo">
+            <n-input
+              v-model:value="form.contractNo"
+              placeholder="选填"
+              :maxlength="64"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="供应商" path="supplier">
+            <n-input
+              v-model:value="form.supplier"
+              placeholder="选填"
+              :maxlength="128"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi label="负责人" path="owner">
+            <n-input
+              v-model:value="form.owner"
+              placeholder="选填"
+              :maxlength="64"
+            />
+          </n-form-item-gi>
+          <n-form-item-gi
+            label="备注"
+            path="remark"
+            :span="isMobile ? 1 : 2"
+          >
+            <n-input
+              v-model:value="form.remark"
+              type="textarea"
+              placeholder="选填"
+              :maxlength="1000"
+              show-count
+              :autosize="{ minRows: 2, maxRows: 4 }"
+            />
+          </n-form-item-gi>
+        </n-grid>
       </n-form>
 
       <template #footer>
@@ -748,7 +984,7 @@ onUnmounted(() => {
     <n-drawer
       v-model:show="detailDrawerVisible"
       placement="right"
-      :width="isMobile ? '100%' : 400"
+      :width="isMobile ? '100%' : 520"
       :mask-closable="!updateLoading"
       @after-leave="resetDetailDrawer"
     >
@@ -808,27 +1044,124 @@ onUnmounted(() => {
             label-placement="top"
             class="device-edit-form"
           >
-            <n-form-item label="设备名称" path="name">
-              <n-input
-                v-model:value="editForm.name"
-                placeholder="请输入设备名称"
-                :disabled="!isAdmin"
-              />
-            </n-form-item>
-            <n-form-item label="型号" path="model">
-              <n-input
-                v-model:value="editForm.model"
-                placeholder="请输入设备型号"
-                :disabled="!isAdmin"
-              />
-            </n-form-item>
-            <n-form-item label="状态" path="status">
-              <n-select
-                v-model:value="editForm.status"
-                :options="statusOptions"
-                :disabled="!isAdmin"
-              />
-            </n-form-item>
+            <n-grid :cols="isMobile ? 1 : 2" :x-gap="16">
+              <n-form-item-gi label="设备名称" path="name">
+                <n-input
+                  v-model:value="editForm.name"
+                  placeholder="请输入设备名称"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="型号" path="model">
+                <n-input
+                  v-model:value="editForm.model"
+                  placeholder="请输入设备型号"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="资产编号" path="assetNo">
+                <n-input
+                  v-model:value="editForm.assetNo"
+                  placeholder="选填，全局唯一"
+                  :maxlength="64"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="状态" path="status">
+                <n-select
+                  v-model:value="editForm.status"
+                  :options="statusOptions"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="SN" path="serialNo">
+                <n-input
+                  v-model:value="editForm.serialNo"
+                  placeholder="选填"
+                  :maxlength="128"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="分类" path="category">
+                <n-input
+                  v-model:value="editForm.category"
+                  placeholder="选填"
+                  :maxlength="64"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="机房" path="machineRoom">
+                <n-input
+                  v-model:value="editForm.machineRoom"
+                  placeholder="选填，如 A机房"
+                  :maxlength="64"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="机柜" path="cabinet">
+                <n-input
+                  v-model:value="editForm.cabinet"
+                  placeholder="选填，如 A01"
+                  :maxlength="64"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="U 位" path="uPosition">
+                <n-input
+                  v-model:value="editForm.uPosition"
+                  placeholder="选填，如 U12-U14"
+                  :maxlength="32"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="项目" path="project">
+                <n-input
+                  v-model:value="editForm.project"
+                  placeholder="选填"
+                  :maxlength="128"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="合同号" path="contractNo">
+                <n-input
+                  v-model:value="editForm.contractNo"
+                  placeholder="选填"
+                  :maxlength="64"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="供应商" path="supplier">
+                <n-input
+                  v-model:value="editForm.supplier"
+                  placeholder="选填"
+                  :maxlength="128"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi label="负责人" path="owner">
+                <n-input
+                  v-model:value="editForm.owner"
+                  placeholder="选填"
+                  :maxlength="64"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+              <n-form-item-gi
+                label="备注"
+                path="remark"
+                :span="isMobile ? 1 : 2"
+              >
+                <n-input
+                  v-model:value="editForm.remark"
+                  type="textarea"
+                  placeholder="选填"
+                  :maxlength="1000"
+                  show-count
+                  :autosize="{ minRows: 2, maxRows: 4 }"
+                  :disabled="!isAdmin"
+                />
+              </n-form-item-gi>
+            </n-grid>
           </n-form>
         </template>
 

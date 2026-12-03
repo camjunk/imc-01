@@ -14,7 +14,13 @@ describe('DashboardController', () => {
     };
     const controller = new DashboardController(service as never);
 
-    await expect(controller.getStats()).resolves.toMatchObject({
+    await expect(
+      controller.getStats({
+        id: 'admin-1',
+        username: 'admin',
+        role: 'ADMIN',
+      }),
+    ).resolves.toMatchObject({
       code: 0,
       message: 'success',
       data: stats,

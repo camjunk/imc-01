@@ -17,8 +17,17 @@ import type { Result } from '../api/types'
 
 interface Device {
   id: string
+  assetNo?: string | null
   name: string
   model: string
+  serialNo?: string | null
+  category?: string | null
+  machineRoom?: string | null
+  cabinet?: string | null
+  uPosition?: string | null
+  project?: string | null
+  owner?: string | null
+  remark?: string | null
   status: string
   imageUrl?: string | null
   createdAt: string
@@ -131,11 +140,38 @@ watch(() => route.params.id, () => void loadDevice(), { immediate: true })
         <n-descriptions-item label="设备名称">
           {{ device.name || '-' }}
         </n-descriptions-item>
+        <n-descriptions-item label="资产编号">
+          {{ device.assetNo || '-' }}
+        </n-descriptions-item>
         <n-descriptions-item label="设备型号">
           {{ device.model || '-' }}
         </n-descriptions-item>
+        <n-descriptions-item label="SN">
+          {{ device.serialNo || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item label="分类">
+          {{ device.category || '-' }}
+        </n-descriptions-item>
         <n-descriptions-item label="状态">
           <n-tag :bordered="false">{{ device.status || '-' }}</n-tag>
+        </n-descriptions-item>
+        <n-descriptions-item label="机房">
+          {{ device.machineRoom || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item label="机柜">
+          {{ device.cabinet || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item label="U 位">
+          {{ device.uPosition || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item label="项目">
+          {{ device.project || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item label="负责人">
+          {{ device.owner || '-' }}
+        </n-descriptions-item>
+        <n-descriptions-item label="备注">
+          {{ device.remark || '-' }}
         </n-descriptions-item>
         <n-descriptions-item label="创建时间">
           {{ formatDate(device.createdAt) }}

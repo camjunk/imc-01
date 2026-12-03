@@ -11,6 +11,7 @@ import type { Request } from 'express';
 import { concatMap, from, type Observable } from 'rxjs';
 import type { AuthUser } from '../auth/auth.types.js';
 import type { Result } from '../common/result.js';
+import { DEVICE_MUTABLE_FIELDS } from '../device/device-fields.js';
 import { AUDIT_ACTION_KEY } from './audit.decorator.js';
 import { AuditService } from './audit.service.js';
 
@@ -99,7 +100,7 @@ export class AuditInterceptor implements NestInterceptor {
 
     const input = body as Record<string, unknown>;
     return Object.fromEntries(
-      ['name', 'model', 'status']
+      DEVICE_MUTABLE_FIELDS
         .filter((key) => input[key] !== undefined)
         .map((key) => [key, input[key]]),
     );

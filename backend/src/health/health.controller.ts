@@ -1,4 +1,5 @@
 import { Controller, Get, HttpException, HttpStatus } from '@nestjs/common';
+import { Public } from '../auth/public.decorator.js';
 import { successResult, type Result } from '../common/result.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -11,6 +12,7 @@ interface HealthData {
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Public()
   @Get()
   async getHealth(): Promise<Result<HealthData>> {
     try {

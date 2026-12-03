@@ -1,10 +1,11 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
+import { createValidationPipe } from './../src/common/validation-pipe.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { StorageService } from './../src/storage/storage.service.js';
 
@@ -37,22 +38,29 @@ describe('Authentication (e2e)', () => {
       .useValue({
         $connect: vi.fn(),
         $disconnect: vi.fn(),
+        $queryRaw: vi.fn().mockResolvedValue([{ result: 1 }]),
         user: {
           findUnique: vi.fn().mockImplementation(({ where }) => {
-            if (where.username === 'admin') {
+            const isAdmin = where.username === 'admin' || where.id === 'admin-id';
+            const isUser = where.username === 'user' || where.id === 'user-id';
+            if (isAdmin) {
               return Promise.resolve({
                 id: 'admin-id',
                 username: 'admin',
                 password,
                 role: 'ADMIN',
+                machineRooms: null,
+                projects: null,
               });
             }
-            if (where.username === 'user') {
+            if (isUser) {
               return Promise.resolve({
                 id: 'user-id',
                 username: 'user',
                 password,
                 role: 'USER',
+                machineRooms: null,
+                projects: null,
               });
             }
             return Promise.resolve(null);
@@ -124,17 +132,23 @@ describe('Authentication (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    app.useGlobalPipes(
-      new ValidationPipe({
-        transform: true,
-        whitelist: true,
-      }),
-    );
+    app.useGlobalPipes(createValidationPipe());
     await app.init();
   });
 
   it('requires a token for protected endpoints', async () => {
     await request(app.getHttpServer()).get('/api/v1').expect(401);
+  });
+
+  it('exposes the health check without a token', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      code: 0,
+      data: { status: 'ok', database: 'connected' },
+    });
   });
 
   it('rejects invalid credentials', async () => {
@@ -164,6 +178,29 @@ describe('Authentication (e2e)', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200)
       .expect('Hello World!');
+  });
+
+  it('validates extended device fields through the DTO', async () => {
+    const loginResponse = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: '123456' })
+      .expect(201);
+
+    const response = await request(app.getHttpServer())
+      .post('/api/v1/devices')
+      .set(
+        'Authorization',
+        `Bearer ${loginResponse.body.data.accessToken as string}`,
+      )
+      .send({
+        name: '字段校验设备',
+        model: 'DTO',
+        status: 'ACTIVE',
+        assetNo: 'A'.repeat(65),
+      })
+      .expect(400);
+
+    expect(response.body).toMatchObject({ code: 40001 });
   });
 
   it('allows USER reads but forbids device mutations', async () => {

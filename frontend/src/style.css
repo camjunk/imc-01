@@ -93,6 +93,11 @@ body {
   padding-top: 8px;
 }
 
+.device-form-modal .n-card__content {
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
 .dashboard-page {
   display: flex;
   flex-direction: column;

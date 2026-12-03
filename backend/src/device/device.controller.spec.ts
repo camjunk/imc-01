@@ -54,10 +54,13 @@ describe('DeviceController', () => {
     };
     const controller = new DeviceController(service as never);
 
-    await expect(controller.findAll({
-      page: 1,
-      pageSize: 10,
-    })).resolves.toMatchObject({
+    await expect(controller.findAll(
+      {
+        page: 1,
+        pageSize: 10,
+      },
+      { id: 'admin-1', username: 'admin', role: 'ADMIN' },
+    )).resolves.toMatchObject({
       code: 0,
       message: 'success',
       data: { list: devices, total: 1 },
