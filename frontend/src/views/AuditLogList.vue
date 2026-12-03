@@ -41,8 +41,11 @@ const dateRange = ref<[number, number] | null>(null)
 const actionLabels: Record<string, string> = {
   CREATE: '创建',
   UPDATE: '编辑',
+  UPDATE_IMAGE: '更新图片',
   DELETE: '删除',
   CHANGE_STATUS: '状态变更',
+  RESET_PASSWORD: '重置密码',
+  CHANGE_PASSWORD: '修改密码',
 }
 
 function actionType(action: string) {
@@ -53,6 +56,10 @@ function actionType(action: string) {
       return 'error' as const
     case 'CHANGE_STATUS':
       return 'warning' as const
+    case 'RESET_PASSWORD':
+      return 'warning' as const
+    case 'CHANGE_PASSWORD':
+      return 'success' as const
     default:
       return 'info' as const
   }
@@ -80,7 +87,7 @@ const columns: DataTableColumns<AuditLog> = [
       )
     },
   },
-  { title: '目标设备 ID', key: 'targetId', ellipsis: { tooltip: true } },
+  { title: '目标 ID', key: 'targetId', ellipsis: { tooltip: true } },
   {
     title: '操作时间',
     key: 'createdAt',

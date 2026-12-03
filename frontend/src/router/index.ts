@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { ROLE_KEY, TOKEN_KEY } from "../api/client";
 import DeviceList from "../components/DeviceList.vue";
+import UserList from "../components/UserList.vue";
 import MainLayout from "../layouts/MainLayout.vue";
 import AuditLogList from "../views/AuditLogList.vue";
 import Dashboard from "../views/Dashboard.vue";
@@ -32,6 +33,11 @@ export const router = createRouter({
           path: "audit-logs",
           component: AuditLogList,
           meta: { title: "审计日志" },
+        },
+        {
+          path: "users",
+          component: UserList,
+          meta: { title: "用户管理" },
         },
       ],
     },
@@ -68,7 +74,7 @@ router.beforeEach((to) => {
   }
 
   if (
-    to.path.startsWith("/audit-logs") &&
+    (to.path.startsWith("/audit-logs") || to.path.startsWith("/users")) &&
     localStorage.getItem(ROLE_KEY) !== "ADMIN"
   ) {
     return "/dashboard";

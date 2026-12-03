@@ -210,3 +210,10 @@ body {
   overflow: hidden;
   border-radius: 6px;
 }
+
+.pwd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}

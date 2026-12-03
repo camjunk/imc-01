@@ -4,6 +4,7 @@ import { lastValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuditInterceptor } from './audit.interceptor.js';
 import type { AuditService } from './audit.service.js';
+import { AUDIT_ACTION_KEY } from './audit.decorator.js';
 
 describe('AuditInterceptor', () => {
   function createContext(body: Record<string, unknown> = {}) {
@@ -93,5 +94,93 @@ describe('AuditInterceptor', () => {
       } as CallHandler),
     )).resolves.toEqual(result);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  function keyAwareReflector(action: string, target?: string): Reflector {
+    return {
+      getAllAndOverride: vi.fn((key: string) =>
+        key === AUDIT_ACTION_KEY ? action : target,
+      ),
+    } as unknown as Reflector;
+  }
+
+  it('writes user-target audit with user snapshot and password excluded', async () => {
+    const reflector = keyAwareReflector('RESET_PASSWORD', 'user');
+    const create = vi.fn().mockResolvedValue({ id: 'audit-1' });
+    const findUserSnapshot = vi.fn().mockResolvedValue({
+      id: 'device-1',
+      username: 'zhang',
+      role: 'USER',
+      machineRooms: '机房A',
+      projects: null,
+    });
+    const findDeviceSnapshot = vi.fn();
+    const service = {
+      findUserSnapshot,
+      findDeviceSnapshot,
+      create,
+    } as unknown as AuditService;
+    const interceptor = new AuditInterceptor(reflector, service);
+    const result = {
+      code: 0,
+      data: { id: 'device-1' },
+    };
+
+    await expect(lastValueFrom(
+      await interceptor.intercept(
+        createContext({ password: 'new-pass', machineRooms: '机房B' }),
+        { handle: () => of(result) } as CallHandler,
+      ),
+    )).resolves.toEqual(result);
+    expect(findUserSnapshot).toHaveBeenCalledWith('device-1');
+    expect(findDeviceSnapshot).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith({
+      userId: 'user-1',
+      username: 'admin',
+      action: 'RESET_PASSWORD',
+      targetId: 'device-1',
+      details: {
+        before: {
+          id: 'device-1',
+          username: 'zhang',
+          role: 'USER',
+          machineRooms: '机房A',
+          projects: null,
+        },
+        after: { id: 'device-1' },
+        request: { machineRooms: '机房B' },
+      },
+    });
+  });
+
+  it('falls back to the device snapshot path when target metadata is absent', async () => {
+    const reflector = keyAwareReflector('UPDATE');
+    const create = vi.fn().mockResolvedValue({ id: 'audit-1' });
+    const findUserSnapshot = vi.fn();
+    const findDeviceSnapshot = vi.fn().mockResolvedValue({ id: 'device-1' });
+    const service = {
+      findUserSnapshot,
+      findDeviceSnapshot,
+      create,
+    } as unknown as AuditService;
+    const interceptor = new AuditInterceptor(reflector, service);
+    const result = { code: 0, data: { id: 'device-1', name: 'n' } };
+
+    await expect(lastValueFrom(
+      await interceptor.intercept(createContext({ name: 'n' }), {
+        handle: () => of(result),
+      } as CallHandler),
+    )).resolves.toEqual(result);
+    expect(findDeviceSnapshot).toHaveBeenCalledWith('device-1');
+    expect(findUserSnapshot).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'UPDATE',
+        details: expect.objectContaining({
+          before: { id: 'device-1' },
+          request: { name: 'n' },
+        }),
+      }),
+    );
   });
 });

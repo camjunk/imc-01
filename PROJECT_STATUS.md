@@ -3,7 +3,7 @@
 > 面向 AI Agent 的代码交接说明。内容以仓库实际代码为准，不是需求设想。
 > 项目：**IMC-01 数据中心机房设备管理系统**（Web 管理后台 + 扫码查看）。
 > 仓库中不存在 Navidrome / 音频播放器 / React / TailwindCSS。
-> 最后更新：2026-12-03（P0 设备字段扩展 + 数据权限）。
+> 最后更新：2026-12-03（用户管理 + 数据权限 UI）。
 > **功能验证约定**：每完成一个功能，交付时必须说明验证方法（自动化：命令+预期结果；手动：前置条件/操作步骤/预期结果），详见 AGENTS.md「功能验证约定」；P0 已完成项的验证方法见第 3 节。
 
 ---
@@ -118,7 +118,28 @@
 - `USER`：按当前登录用户 id 实时读取权限字段，**旧 Token 修改权限后立即生效**，无需重新登录。
 - 规则：`ADMIN` 不受限；用户记录不存在 → 拒绝全部；两个范围都为空 → 不受限（兼容历史账号）；否则按已配置维度生成 `OR` 条件（机房命中或项目命中）。
 - 生效接口：`GET /devices`、`GET /dashboard/stats`。
-- 尚未提供用户管理界面，当前需直接修改数据库/Prisma Studio 配置范围；用户 CRUD 属后续 P0。
+- 权限配置界面：已提供「用户管理」页（ADMIN），可直接分配 `machineRooms` / `projects`，无需再改库。
+
+### 用户管理 (Users)
+
+已实现用户 CRUD、角色分配、数据权限范围配置与密码管理，ADMIN 专属；所有用户可自助修改密码。
+
+- 后端
+  - `backend/src/users/users.controller.ts` — `GET/POST /users`、`PATCH /users/:id`、`PATCH /users/:id/password`、`DELETE /users/:id`（全部 `ADMIN`）
+  - `backend/src/users/users.service.ts` — 分页查询、创建、更新、重置密码、删除；响应 `SafeUser` 剔除 password
+  - `backend/src/users/create-user.dto.ts` / `update-user.dto.ts` / `query-user.dto.ts` / `reset-user-password.dto.ts`
+  - `backend/src/users/users.module.ts`，在 `app.module.ts` 注册
+  - `backend/src/audit/audit.decorator.ts` — `@Audit(action, target)`，`target` 取 `'device' | 'user'`
+  - `backend/src/audit/audit.interceptor.ts` — 按 target 选择快照与 request 白名单（`USER_AUDIT_FIELDS = username/role/machineRooms/projects`，password 不入审计）
+  - `backend/src/audit/audit.service.ts` — 新增 `findUserSnapshot()`
+  - `backend/src/auth/auth.controller.ts` — `PATCH /auth/change-password`（自助改密，旧密码错返回 `40101 原密码错误`）
+- 前端
+  - `frontend/src/components/UserList.vue` — 用户管理页：分页、用户名/角色筛选、新建/编辑（机房/项目多选标签）、重置密码、删除、当前账号标记
+  - `frontend/src/layouts/MainLayout.vue` — 侧边栏「用户管理」（仅 ADMIN 可见）+ 顶栏用户下拉「修改密码」对话框（成功后清除 token 并跳登录）
+  - `frontend/src/router/index.ts` — `/users` 路由 + ADMIN 守卫
+  - `frontend/src/views/AuditLogList.vue` — 补充 `UPDATE_IMAGE` / `RESET_PASSWORD` / `CHANGE_PASSWORD` 标签；目标列改名「目标 ID」
+- 防护规则：不能修改自己的角色；不能删除当前登录账号；不能降权/删除最后一个 ADMIN（`40001`）；用户名重复 `40001 用户名已存在`；用户不存在 `40401 用户不存在`。
+- 测试：`backend/src/users/users.service.spec.ts`（13）、`backend/src/audit/audit.interceptor.spec.ts`（5）、`test/app.e2e-spec.ts`（17）。
 
 ### 仪表盘 (Dashboard)
 
@@ -141,15 +162,16 @@
 
 已实现全局拦截、before/after/request 记录、ADMIN 分页查询与前端展示。
 
-- `backend/src/audit/audit.decorator.ts` — `@Audit(action)`
-- `backend/src/audit/audit.interceptor.ts` — 全局 `APP_INTERCEPTOR`
-- `backend/src/audit/audit.service.ts` — 写日志、分页、设备快照
+- `backend/src/audit/audit.decorator.ts` — `@Audit(action, target = 'device')`
+- `backend/src/audit/audit.interceptor.ts` — 全局 `APP_INTERCEPTOR`，before 快照按 target 分流
+- `backend/src/audit/audit.service.ts` — 写日志、分页、设备快照、用户快照
 - `backend/src/audit/audit.controller.ts` — `GET /audit-logs`（ADMIN）
 - `backend/src/audit/query-audit-log.dto.ts` — `page` / `pageSize` / `startTime` / `endTime`
 - `backend/src/audit/audit.module.ts`
 - `frontend/src/views/AuditLogList.vue` — 表格 + 日期筛选 + 详情 Popover
 - 数据模型：`backend/prisma/schema.prisma` → `AuditLog`（无物理外键）
-- 已记录动作：`CREATE` / `UPDATE` / `DELETE` / `CHANGE_STATUS` / `UPDATE_IMAGE`
+- 已记录动作：设备 `CREATE` / `UPDATE` / `DELETE` / `CHANGE_STATUS` / `UPDATE_IMAGE`；用户 `CREATE` / `UPDATE` / `DELETE` / `RESET_PASSWORD` / `CHANGE_PASSWORD`
+- 用户类审计的 request 快照只含 `username` / `role` / `machineRooms` / `projects`，密码字段不落库
 
 ### 全局布局与基础设施 (Layout & Infra)
 
@@ -174,6 +196,7 @@
 | 方法 | 路径 | 权限 |
 |---|---|---|
 | POST | `/api/v1/auth/login` | 公开 |
+| PATCH | `/api/v1/auth/change-password` | 登录 |
 | GET | `/api/v1/health` | 公开 |
 | GET | `/api/v1/dashboard/stats` | 登录 |
 | GET | `/api/v1/devices` | 登录 |
@@ -184,6 +207,11 @@
 | PATCH | `/api/v1/devices/:id/status` | ADMIN |
 | POST | `/api/v1/devices/:id/image` | ADMIN |
 | DELETE | `/api/v1/devices/:id` | ADMIN |
+| GET | `/api/v1/users` | ADMIN |
+| POST | `/api/v1/users` | ADMIN |
+| PATCH | `/api/v1/users/:id` | ADMIN |
+| PATCH | `/api/v1/users/:id/password` | ADMIN |
+| DELETE | `/api/v1/users/:id` | ADMIN |
 | GET | `/api/v1/audit-logs` | ADMIN |
 
 > 数据权限：`GET /devices` 与 `GET /dashboard/stats` 会按当前用户 `machineRooms` / `projects` 过滤；ADMIN 不受限。
@@ -196,16 +224,18 @@
 
 ### P0 — 已完成（2026-12-03）
 
+- **用户管理 + 数据权限 UI**：ADMIN 可在「用户管理」页完成用户新增/编辑/删除、角色分配、机房/项目范围配置、重置密码；所有用户可从顶栏「修改密码」自助改密。验证方式：admin 建 `testuser`（机房=信息中心4楼机房）→ testuser 登录仅见该机房设备、仪表盘 total=1 → admin 改为其他机房后旧 Token 立即只剩新范围数据 → 删除用户后无法登录。
 - **设备字段扩展**：已新增资产编号（唯一）、SN、分类、机房、机柜、U 位、项目、合同号、供应商、负责人、备注；表单、列表、详情、扫码页、审计 request 均已接入。
 - **数据权限**：已支持按机房/项目过滤设备列表与仪表盘；ADMIN 不受限，USER 权限实时生效。验证方式：赋权前可见 A+B，赋权后旧 Token 仅可见 A，仪表盘 total 同步为 1。
-- 自动化验证：后端 `npm run build` / `npm run lint` 通过，单元测试 55/55、e2e 16/16；前端 `npm run build` 通过。
+- 自动化验证：后端 `npm run build` / `npm run lint` 通过，单元测试 70/70、e2e 17/17；前端 `npm run build` 通过。
+- 手动验证（用户管理）：admin/123456 登录 → 侧边栏「用户管理」→ 新建用户（填角色、机房/项目多选）→ 用新账号登录验证设备列表/仪表盘范围 → 修改其范围后旧 Token 立即生效 → 重置密码后旧密码失效 → 删除用户后无法登录；审计日志出现 `CREATE/UPDATE/RESET_PASSWORD/DELETE` 且目标 ID 正确、details 不含密码。恢复方法：删除测试用户；若改动了 `user` 账号范围，将其 `machineRooms`/`projects` 置回 `null`。
+- 手动验证（自助改密）：顶栏下拉「修改密码」→ 原密码错提示「原密码错误」→ 正确修改后自动退出 → 新密码可登录。
 - 手动验证（设备字段扩展）：admin/123456 登录后新增/编辑设备填 11 个扩展字段，保存后回显正常；列表新列与搜索可用；重复 assetNo 返回 `40001 资产编号已存在`；扫码页 `/scan/{deviceId}` 展示新字段；审计日志 request 含新字段。
-- 手动验证（数据权限）：用 Prisma 脚本把 `user` 账号的 `machineRooms` 设为某机房 → user/123456 旧 Token 下设备列表与仪表盘仅见范围内数据；ADMIN 不受限；置回 `null` 恢复。
+- 手动验证（数据权限）：在「用户管理」把 `user` 账号的 `machineRooms` 设为某机房 → user/123456 旧 Token 下设备列表与仪表盘仅见范围内数据；ADMIN 不受限；置回空恢复。
 
 ### P0 — 待开发
 
 - **系统设置页面**：侧边栏菜单已存在但 `disabled: true`（`MainLayout.vue`），无路由与页面。
-- **用户管理 / 角色管理**：只有 seed 生成的 `admin` / `user`，无用户 CRUD、改密、角色分配界面；数据权限范围目前无 UI，需直接改库。
 - **设备导入 / 导出**：Excel 导入导出未实现。
 - **移动端工程**：UniApp（H5 + 微信小程序）目录尚不存在。
 - **前端移动端适配**：仅设备抽屉/表单和扫码页有 640px 处理；侧边栏不会自动折叠，表格未卡片化。
@@ -298,12 +328,20 @@
     有 XSS 风险；后续可评估 httpOnly Cookie。
 22. **`index.html` 的 `lang="en"`**
     内容为中文，建议改 `zh-CN`。
-23. **当前工作区有未提交改动**
-    P0 ①+② 相关改动尚未提交：`schema.prisma`、`device/*`、`dashboard/*`、`audit.interceptor.ts`、`health.controller.ts`、`test/app.e2e-spec.ts`、`DeviceList.vue`、`ScanDetail.vue`、`style.css` 等；新增 `device-scope.ts`、`device-fields.ts`、`current-user.decorator.ts`、`validation-pipe.ts`。`AGENTS.md` 首行由用户添加，勿动。提交前确认归属。
+23. **提交范围核对**
+    历史改动已全部提交（P0 `02c500b`，用户管理见最新提交）。新增功能提交前请 `git status` 确认无临时文件/日志；`AGENTS.md` 首行由用户添加，勿动。
 24. **DTO 必须值导入，不能 `import type`**
     `@Body() input: CreateDeviceDto` 的类若用 `import type` 引入，`design:paramtypes` 会退化为 `Object/Function`，ValidationPipe 不转换、不校验，字段还可能被 whitelist 丢弃。本轮曾因此导致创建接口报“设备名称和型号不能为空”。
 25. **`assetNo` 唯一冲突用 P2002 映射**
-    `DeviceService` 捕获 Prisma `P2002` → `400 / 40001 / 资产编号已存在`；新增唯一字段时沿用该模式。
+    `DeviceService` 捕获 Prisma `P2002` → `400 / 40001 / 资产编号已存在`；用户 `username` 重复同理 → `40001 用户名已存在`。新增唯一字段时沿用该模式。
+26. **`@Audit` 第二参数区分审计目标**
+    `@Audit(action, 'user')` 才会用用户快照与 `USER_AUDIT_FIELDS`；漏写第二参数会按设备处理，before 快照查错表。
+27. **审计要求响应 data 含 `id`**
+    `targetId` 取自响应 `data.id`；用户删除返回 `{ id }`（不是 `null`），否则拦截器抛 `50001 审计上下文缺少目标 ID`。
+28. **密码字段绝不进审计**
+    `USER_AUDIT_FIELDS` 只含 `username/role/machineRooms/projects`；重置/修改密码只记录动作，details 不落明文或哈希。
+29. **用户管理页在 `components/` 下**
+    `frontend/src/components/UserList.vue`（与 `DeviceList.vue` 一致），路由已按该路径导入；挪到 `views/` 需同步改 `router/index.ts`。
 
 ---
 

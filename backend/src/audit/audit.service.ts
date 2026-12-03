@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import type { AuditLog, Device, Prisma } from '@prisma/client';
+import type { AuditLog, Device, Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { QueryAuditLogDto } from './query-audit-log.dto.js';
 
@@ -68,6 +68,20 @@ export class AuditService {
   async findDeviceSnapshot(targetId: string): Promise<Device | null> {
     return this.prisma.device.findUnique({
       where: { id: targetId },
+    });
+  }
+
+  /** 用户 before 快照，剔除 password。 */
+  async findUserSnapshot(targetId: string): Promise<Omit<User, 'password'> | null> {
+    return this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: {
+        id: true,
+        username: true,
+        role: true,
+        machineRooms: true,
+        projects: true,
+      },
     });
   }
 }

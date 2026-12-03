@@ -2,18 +2,26 @@
 import { computed, h, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
+  createDiscreteApi,
   NButton,
   NDropdown,
+  NForm,
+  NFormItem,
   NIcon,
+  NInput,
   NLayout,
   NLayoutContent,
   NLayoutHeader,
   NLayoutSider,
   NMenu,
+  NModal,
   NText,
   type MenuOption,
 } from "naive-ui";
-import { ROLE_KEY, TOKEN_KEY } from "../api/client";
+import { apiClient, ROLE_KEY, TOKEN_KEY } from "../api/client";
+import type { Result } from "../api/types";
+
+const { message } = createDiscreteApi(["message"]);
 
 const route = useRoute();
 const router = useRouter();
@@ -100,6 +108,13 @@ const menuOptions = computed<MenuOption[]>(() => {
         "M6 2h8l5 5v15H5V3a1 1 0 0 1 1-1Zm2 2v16h9V8h-4V4H8Zm2 7h5v2h-5v-2Zm0 4h5v2h-5v-2Z",
       ),
     },
+    {
+      label: "用户管理",
+      key: "/users",
+      icon: renderIcon(
+        "M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.42 0-8 2.69-8 6v1h16v-1c0-3.31-3.58-6-8-6Z",
+      ),
+    },
     baseMenuOptions[2],
   ];
 });
@@ -108,6 +123,7 @@ const activeKey = computed(() => {
   if (route.path.startsWith("/dashboard")) return "/dashboard";
   if (route.path.startsWith("/devices")) return "/devices";
   if (route.path.startsWith("/audit-logs")) return "/audit-logs";
+  if (route.path.startsWith("/users")) return "/users";
   return route.path;
 });
 const pageTitle = computed(() =>
@@ -116,6 +132,10 @@ const pageTitle = computed(() =>
 const username = computed(getUsername);
 
 const dropdownOptions = [
+  {
+    label: "修改密码",
+    key: "change-password",
+  },
   {
     label: "退出登录",
     key: "logout",
@@ -129,11 +149,71 @@ function handleMenuSelect(key: string) {
 }
 
 function handleDropdown(key: string) {
+  if (key === "change-password") {
+    showPasswordModal.value = true;
+    return;
+  }
   if (key !== "logout") return;
 
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(ROLE_KEY);
   void router.replace("/login");
+}
+
+const showPasswordModal = ref(false);
+const pwdSubmitting = ref(false);
+const oldPassword = ref("");
+const newPassword = ref("");
+const confirmPassword = ref("");
+const pwdMessage = ref("");
+
+function resetPasswordForm() {
+  oldPassword.value = "";
+  newPassword.value = "";
+  confirmPassword.value = "";
+  pwdMessage.value = "";
+}
+
+async function handleChangePassword() {
+  if (!oldPassword.value || !newPassword.value) {
+    pwdMessage.value = "请填写原密码和新密码";
+    return;
+  }
+  if (newPassword.value.length < 6 || newPassword.value.length > 64) {
+    pwdMessage.value = "新密码长度需为 6-64 位";
+    return;
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    pwdMessage.value = "两次输入的新密码不一致";
+    return;
+  }
+
+  pwdSubmitting.value = true;
+  pwdMessage.value = "";
+  try {
+    const response = await apiClient.patch<Result<null>>(
+      "/auth/change-password",
+      {
+        oldPassword: oldPassword.value,
+        newPassword: newPassword.value,
+      },
+    );
+    if (response.data.code !== 0) {
+      pwdMessage.value = response.data.message;
+      return;
+    }
+    showPasswordModal.value = false;
+    resetPasswordForm();
+    message.success("密码修改成功，请重新登录");
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(ROLE_KEY);
+    void router.replace("/login");
+  } catch (error) {
+    pwdMessage.value =
+      error instanceof Error ? error.message : "密码修改失败";
+  } finally {
+    pwdSubmitting.value = false;
+  }
 }
 </script>
 
@@ -179,5 +259,54 @@ function handleDropdown(key: string) {
         <router-view />
       </n-layout-content>
     </n-layout>
+
+    <n-modal
+      v-model:show="showPasswordModal"
+      preset="card"
+      title="修改密码"
+      style="width: 420px"
+      @close="resetPasswordForm"
+    >
+      <n-form label-placement="left" label-width="90">
+        <n-form-item label="原密码">
+          <n-input
+            v-model:value="oldPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="请输入原密码"
+          />
+        </n-form-item>
+        <n-form-item label="新密码">
+          <n-input
+            v-model:value="newPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="6-64 位"
+          />
+        </n-form-item>
+        <n-form-item label="确认新密码">
+          <n-input
+            v-model:value="confirmPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="再次输入新密码"
+          />
+        </n-form-item>
+      </n-form>
+      <n-text v-if="pwdMessage" type="error">{{ pwdMessage }}</n-text>
+      <div class="pwd-actions">
+        <n-button size="small" @click="showPasswordModal = false">
+          取消
+        </n-button>
+        <n-button
+          size="small"
+          type="primary"
+          :loading="pwdSubmitting"
+          @click="handleChangePassword"
+        >
+          确认修改
+        </n-button>
+      </div>
+    </n-modal>
   </n-layout>
 </template>
