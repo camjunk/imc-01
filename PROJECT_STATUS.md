@@ -66,7 +66,7 @@
 已实现账号密码登录、JWT 鉴权、`ADMIN` / `USER` 角色分离、路由守卫。
 
 - 后端
-  - `backend/src/auth/auth.controller.ts` — `POST /auth/login`
+  - `backend/src/auth/auth.controller.ts` — `POST /auth/login`、`PATCH /auth/change-password`
   - `backend/src/auth/auth.service.ts` — bcrypt 校验 + 签发 JWT
   - `backend/src/auth/jwt.strategy.ts` — Bearer Token 解析，payload `{ sub, username, role }`
   - `backend/src/auth/jwt-auth.guard.ts` — 全局守卫，`@Public()` 放行，失败返回 401/`40101`
@@ -175,7 +175,7 @@
 
 ### 全局布局与基础设施 (Layout & Infra)
 
-- `frontend/src/layouts/MainLayout.vue` — 侧边栏 + 顶栏 + 内容区，含退出登录
+- `frontend/src/layouts/MainLayout.vue` — 侧边栏（含仅 ADMIN 可见的「用户管理」）+ 顶栏用户下拉（修改密码 / 退出登录）+ 内容区
 - `frontend/src/App.vue` — `NConfigProvider` + `NMessageProvider`
 - `frontend/src/style.css` — 全局样式与布局类
 - `backend/src/main.ts` — `/api/v1`、ValidationPipe、CORS、端口
